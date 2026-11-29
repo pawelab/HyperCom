@@ -1,6 +1,6 @@
 // grid_common.h: what the grid kernels (score_grids.cpp, screen_grids.cpp) and the blocks made for them (influence.cpp) share: the
 // within-sample blocks of the cell x cell grids, the grid entries Q and their order-preserving keys, the SSE control word the worker
-// threads take over, and the checks of the arguments
+// threads take over, and the checks of the arguments (they throw std::invalid_argument; the host turns it into its own error)
 #ifndef HYPERCOM_GRID_COMMON_H
 #define HYPERCOM_GRID_COMMON_H
 
@@ -8,19 +8,16 @@
 #error "HyperCom must not be compiled with -ffast-math or -ffinite-math-only: its NaN and Inf checks would be removed"
 #endif
 
-#include <Rcpp.h>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <stdexcept>
 #include <string>
 #include <vector>
+#include "compat.h"
 #include "f2.h"
-#if defined(__x86_64__) || defined(__i386__)
-#include <xmmintrin.h>
-#define HYPERCOM_X86 1
-#endif
 
 // A row's rank sum adds at most (cells of its sample) ranks below K (all within-sample entries): it fits uint64 while their product
 // stays below this, 2^63 less a margin
@@ -49,7 +46,9 @@ inline void set_mxcsr(unsigned m){
 #endif
 }
 
+#ifndef HYPERCOM_MSVC
 typedef double v2d __attribute__((vector_size(16)));  // two doubles, one SSE2 instruction
+#endif
 
 // An order-preserving key of a double: unsigned order of the keys = numeric order of the values
 inline uint64_t sortable_key(double v){
@@ -69,7 +68,7 @@ inline bool zero_or_nan(uint64_t u){
 }
 
 inline int bit_width(uint64_t x){
-  return x ? 64 - __builtin_clzll(x) : 0;
+  return x ? 64 - hc::clz64(x) : 0;
 }
 
 // An entry the grids leave out: the diagonal, 0 and NaN
@@ -79,8 +78,12 @@ inline bool skipped(size_t ii, size_t jj, double v){
 
 // Q[k] = (a[k] * bj) / f[k] for k < m, two at a time: the same doubles as R's (a * b) / F
 inline void make_q(const double *a, double bj, const double *f, size_t m, double *q){
-  const v2d b2 = {bj, bj};
   size_t k = 0;
+#ifdef HYPERCOM_MSVC
+  const __m128d b2 = _mm_set1_pd(bj);
+  for(; k + 2 <= m; k += 2) _mm_storeu_pd(q + k, _mm_div_pd(_mm_mul_pd(_mm_loadu_pd(a + k), b2), _mm_loadu_pd(f + k)));
+#else
+  const v2d b2 = {bj, bj};
   for(; k + 2 <= m; k += 2){
     v2d av, fv;
     std::memcpy(&av, a + k, sizeof av);
@@ -88,6 +91,7 @@ inline void make_q(const double *a, double bj, const double *f, size_t m, double
     const v2d qv = (av * b2) / fv;
     std::memcpy(q + k, &qv, sizeof qv);
   }
+#endif
   for(; k < m; ++k) q[k] = (a[k] * bj) / f[k];
 }
 
@@ -104,38 +108,37 @@ inline std::vector<std::vector<int>> sample_blocks(const int *sample, size_t n){
   return members;
 }
 
-// Stops (what: the error's prefix) unless every sample id is a positive integer
-inline void check_samples(const Rcpp::IntegerVector &sample, const char *what){
-  for(R_xlen_t k = 0; k < sample.size(); ++k){
-    if(sample[k] < 1) Rcpp::stop(std::string(what) + ": sample ids must be positive integers");
+// Throws (what: the error's prefix) unless every sample id is a positive integer
+inline void check_samples(const int *sample, size_t n, const char *what){
+  for(size_t k = 0; k < n; ++k){
+    if(sample[k] < 1) throw std::invalid_argument(std::string(what) + ": sample ids must be positive integers");
   }
 }
 
-// Memory mode: stops (what: the error's prefix) unless Λ (bytes, base, toff from influence_lambda_cpp, made at p fractional bits) has
-// every tile of blocks of the given sizes inside bytes, with the slack get48 reads past the last slot, and D (one per cell), A and B
-// are positive and finite (their logs are taken)
-inline void check_lambda(const Rcpp::RawVector &bytes, const Rcpp::NumericVector &base, const Rcpp::NumericVector &toff,
-                         const Rcpp::NumericVector &D, const Rcpp::NumericMatrix &A, const Rcpp::NumericMatrix &B,
-                         const std::vector<size_t> &sizes, size_t n, int p, const char *what){
+// Memory mode: throws (what: the error's prefix) unless Λ (nbytes bytes; base, toff of nbase and ntoff blocks, from the host's lambda
+// tiles, made at p fractional bits) has every tile of blocks of the given sizes inside bytes, with the slack get48 reads past the last
+// slot, and D (nD, one per cell), A (nA entries) and B (nB) are positive and finite (their logs are taken)
+inline void check_lambda(size_t nbytes, size_t nbase, const double *toff, size_t ntoff, const double *D, size_t nD, const double *A,
+                         size_t nA, const double *B, size_t nB, const std::vector<size_t> &sizes, size_t n, int p, const char *what){
   const std::string w(what);
-  if(p < 0 || p > 52) Rcpp::stop(w + ": p must be in 0..52");
-  if((size_t) D.size() != n) Rcpp::stop(w + ": one D per cell");
+  if(p < 0 || p > 52) throw std::invalid_argument(w + ": p must be in 0..52");
+  if(nD != n) throw std::invalid_argument(w + ": one D per cell");
   for(size_t k = 0; k < n; ++k){
-    if(!(D[k] > 0) || !std::isfinite(D[k])) Rcpp::stop(w + ": D must be positive and finite");
+    if(!(D[k] > 0) || !std::isfinite(D[k])) throw std::invalid_argument(w + ": D must be positive and finite");
   }
-  for(R_xlen_t k = 0; k < A.size(); ++k){
-    if(!(A[k] > 0) || !std::isfinite(A[k])) Rcpp::stop(w + ": A must be positive and finite in memory mode");
+  for(size_t k = 0; k < nA; ++k){
+    if(!(A[k] > 0) || !std::isfinite(A[k])) throw std::invalid_argument(w + ": A must be positive and finite in memory mode");
   }
-  for(R_xlen_t k = 0; k < B.size(); ++k){
-    if(!(B[k] > 0) || !std::isfinite(B[k])) Rcpp::stop(w + ": B must be positive and finite in memory mode");
+  for(size_t k = 0; k < nB; ++k){
+    if(!(B[k] > 0) || !std::isfinite(B[k])) throw std::invalid_argument(w + ": B must be positive and finite in memory mode");
   }
   const size_t nblocks = sizes.size();
-  if((size_t) base.size() != nblocks || (size_t) toff.size() != nblocks) Rcpp::stop(w + ": lambda does not match the samples");
+  if(nbase != nblocks || ntoff != nblocks) throw std::invalid_argument(w + ": lambda does not match the samples");
   for(size_t blk = 0; blk < nblocks; ++blk){
     const double T = std::ceil((double) sizes[blk] / f2::TILE);
     if(!(toff[blk] >= 0) || toff[blk] != std::floor(toff[blk]) ||
-       toff[blk] + (double) f2::TILE_BYTES * (T * (T + 1) / 2) + f2::SLACK > (double) bytes.size()){
-      Rcpp::stop(w + ": lambda's tiles do not fit its bytes");
+       toff[blk] + (double) f2::TILE_BYTES * (T * (T + 1) / 2) + f2::SLACK > (double) nbytes){
+      throw std::invalid_argument(w + ": lambda's tiles do not fit its bytes");
     }
   }
 }

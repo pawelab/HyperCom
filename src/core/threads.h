@@ -1,15 +1,16 @@
 // threads.h: the worker threads of the kernels (score_grids.cpp, screen_grids.cpp, influence.cpp)
 //
-// The calling thread does no kernel work: it starts the workers, then waits for them and asks R every POLL_MS whether the user has
-// interrupted (Ctrl-C, Esc), which only R's main thread may ask. A worker that throws, a thread that cannot start, or an interrupt
-// sets Stop::failed, which the workers check at their barriers and between work units, and return. After the join the calling thread
-// raises the first error as an R error, or the interrupt as R's own interrupt (Rcpp's export wrapper signals it again), so nothing
-// a worker does can end the R session.
-// Workers run at a lower scheduling priority than other programs (priority.cpp), so a run on all cores leaves the computer responsive.
+// The calling thread does no kernel work: it starts the workers, then waits for them and asks the host (R or Python) every POLL_MS
+// whether the user has interrupted (Ctrl-C, Esc), through the host's InterruptFn, which only the host's main thread may call. A worker
+// that throws, a thread that cannot start, or an interrupt sets Stop::failed, which the workers check at their barriers and between
+// work units, and return. After the join the calling thread throws the first error as std::runtime_error (OutOfMemory when it was
+// std::bad_alloc), or the interrupt as Interrupted, which the host turns into its own error or interrupt, so nothing a worker does can
+// end the host's session.
+// Workers run at a lower scheduling priority than other programs (platform_impl.h), so a run on all cores leaves the computer
+// responsive.
 #ifndef HYPERCOM_THREADS_H
 #define HYPERCOM_THREADS_H
 
-#include <Rcpp.h>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -23,33 +24,38 @@
 
 namespace hc {
 
-const int POLL_MS = 100;                // how often the waiting thread asks R for an interrupt
+const int POLL_MS = 100;                // how often the waiting thread asks the host for an interrupt
 
-// Lowers the calling worker thread's scheduling priority, so other programs stay responsive (priority.cpp)
+// The host's check: whether the user has interrupted (true once per interrupt); the host's main thread only. nullptr: never
+typedef bool (*InterruptFn)();
+
+// What a run that the user interrupted throws, and a run that ran out of memory
+struct Interrupted : std::exception {
+  const char *what() const noexcept override {
+    return "interrupted";
+  }
+};
+struct OutOfMemory : std::runtime_error {
+  explicit OutOfMemory(const std::string &msg) : std::runtime_error(msg) {}
+};
+
+// Lowers the calling worker thread's scheduling priority, so other programs stay responsive (platform_impl.h)
 void lower_thread_priority();
 
-// Whether the user has interrupted R; main thread only. R_CheckUserInterrupt longjmps on an interrupt, so Rcpp runs it inside
-// R_ToplevelExec, which turns the jump into an exception here
-inline bool user_interrupt(){
-  try {
-    Rcpp::checkUserInterrupt();
-  } catch(Rcpp::internal::InterruptedException &){
-    return true;
-  }
-  return false;
-}
-
-// user_interrupt at most every POLL_MS, for work that runs on the calling thread between its units
+// The host's check at most every POLL_MS, for work that runs on the calling thread between its units
 class Poll {
  public:
+  explicit Poll(InterruptFn check) : check(check) {}
+
   bool operator()(){
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     if(now < next) return false;
     next = now + std::chrono::milliseconds(POLL_MS);
-    return user_interrupt();
+    return check && check();
   }
 
  private:
+  InterruptFn check;
   std::chrono::steady_clock::time_point next = std::chrono::steady_clock::now() + std::chrono::milliseconds(POLL_MS);
 };
 
@@ -58,13 +64,16 @@ class Poll {
 class Stop {
  public:
   std::atomic<bool> failed{false};
+  const InterruptFn check;              // the host's interrupt check, asked by run_threads' waiting thread
+
+  explicit Stop(InterruptFn check) : check(check) {}
 
   // In a worker's catch(...): records the exception being handled if it is the first failure
   void caught() noexcept {
     try {
       throw;
     } catch(const std::bad_alloc &){
-      set("not enough memory");
+      set("not enough memory", true);
     } catch(const std::exception &e){
       set(e.what());
     } catch(...){
@@ -72,8 +81,9 @@ class Stop {
     }
   }
 
-  void set(const char *msg) noexcept {
+  void set(const char *msg, bool memory=false) noexcept {
     if(failed.exchange(true)) return;
+    out_of_memory = memory;
     try {
       message = msg;
     } catch(...){}
@@ -88,14 +98,17 @@ class Stop {
     return interrupted;
   }
 
-  // Calling thread, after the join: R's interrupt, or the R error "what: message"
+  // Calling thread, after the join: Interrupted, or the error "what: message"
   void raise(const char *what) const {
-    if(interrupted) throw Rcpp::internal::InterruptedException();
-    if(failed.load()) Rcpp::stop(std::string(what) + ": " + message);
+    if(interrupted) throw Interrupted();
+    if(!failed.load()) return;
+    if(out_of_memory) throw OutOfMemory(std::string(what) + ": " + message);
+    throw std::runtime_error(std::string(what) + ": " + message);
   }
 
  private:
   std::string message;                  // written by the thread that set failed, read after the join
+  bool out_of_memory = false;
   bool interrupted = false;
 };
 
@@ -162,7 +175,7 @@ template <class Fn> void run_threads(size_t n, Stop &stop, Fn fn){
     std::unique_lock<std::mutex> lock(mu);
     while(!cv.wait_for(lock, std::chrono::milliseconds(POLL_MS), [&]{ return done == pool.size(); })){
       lock.unlock();
-      if(!stop.was_interrupted() && user_interrupt()) stop.interrupt();
+      if(!stop.was_interrupted() && stop.check && stop.check()) stop.interrupt();
       lock.lock();
     }
   }

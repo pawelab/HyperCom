@@ -14,7 +14,7 @@ namespace {
 
 // One thread: Q of each entry in position order, appended to its bucket's list of slabs. Kept out of line like pull_slabs and
 // pull_runs: inlined into run_team, their loops lose registers to it.
-__attribute__((noinline)) void fill_slabs(const Cells &c, Team &tm, const Buckets &bk, Work &w){
+HYPERCOM_NOINLINE void fill_slabs(const Cells &c, Team &tm, const Buckets &bk, Work &w){
   const size_t NB = bk.nb + 2;
   const Chunk &ck = tm.chunks[0];
   uint64_t *pool = tm.pool.get();

@@ -1,3 +1,9 @@
+# HyperCom (development version)
+
+* **The C++ kernels now come from a shared core** (`src/core/`, from `pawelab/hypercom-core`), the same source as the Python port
+  `hypercom`, so R and Python give the same scores bit for bit. Results are identical to 0.3.2; no change in the R functions or
+  their arguments. Nothing GPU-related was added: the package still builds with only a C++ compiler.
+
 # HyperCom 0.3.2
 
 * **`sample` is optional**, like `group`: without it all cells are one sample (`"all"`), in `HyperCom()`, `HyperCom_seurat()`,

@@ -8,7 +8,7 @@
 namespace {
 
 // Ranks of m entries in position order from their buckets' slab lists; at[d] = next slab entry of bucket d
-__attribute__((noinline)) void pull_slabs(const uint16_t *bc, size_t m, int64_t *rk, const uint64_t *pool, const size_t *link, size_t *at){
+HYPERCOM_NOINLINE void pull_slabs(const uint16_t *bc, size_t m, int64_t *rk, const uint64_t *pool, const size_t *link, size_t *at){
   for(size_t i = 0; i < m; ++i){
     const size_t d = bc[i];
     if(d == SKIP){
@@ -23,7 +23,7 @@ __attribute__((noinline)) void pull_slabs(const uint16_t *bc, size_t m, int64_t 
 }
 
 // The same from their buckets' runs; rp[d] = the next uint32 rank of bucket d, plus its start base[d] when ranks are LOCAL
-template <bool LOCAL> __attribute__((noinline)) void pull_runs(const uint16_t *bc, size_t m, int64_t *rk, const char **rp,
+template <bool LOCAL> HYPERCOM_NOINLINE void pull_runs(const uint16_t *bc, size_t m, int64_t *rk, const char **rp,
                                                          const size_t *base){
   for(size_t i = 0; i < m; ++i){
     const size_t d = bc[i];
