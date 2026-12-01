@@ -16,8 +16,8 @@ generate_infMat(
 \arguments{
 \item{adj}{An adjacency from generate_adjacency_matrix, or a named adjacency matrix}
 
-\item{r}{A number greater than 0 and at most 1, the restart probability of the random walk (0.5 by default): about r of each
-node's influence stays on itself and the rest spreads over the nodes it shares hyperedges with}
+\item{r}{A number greater than 0 and less than 1, the restart probability of the random walk (0.5 by default): about r of each
+node's influence stays on itself and the rest spreads over the nodes it shares hyperedges with (at r = 1 nothing would spread)}
 
 \item{method}{A string naming the method, "woodbury", "lu" or "chol", or NULL (the default) for "woodbury" when the hyperedges are
 known (adj from generate_adjacency_matrix, or hyperedges given) and "lu" otherwise}
@@ -54,7 +54,7 @@ matrices at once.
 }
 
 A hypercom_influence works like a matrix: dim, dimnames, \code{infMat[i, j]} and as.matrix (the whole matrix; see
-\code{hypercom_influence}). All methods stop when r is not in (0, 1] or the matrix cannot be inverted.
+\code{hypercom_influence}). All methods stop when r is not in (0, 1) or the matrix cannot be inverted.
 }
 \examples{
 counts <- filter_counts(alexanian2021.counts, cellchat.mm.lrdb, outfile=NULL)

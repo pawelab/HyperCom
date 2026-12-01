@@ -7,7 +7,8 @@
 #' This function takes a gene x cell counts matrix and filters it to
 #' just ligand and receptor genes with greater than 0 expression. Missing (NA) counts are ignored.
 #' A gene name used by several rows keeps its first row, with a warning. Raw and normalized counts give the same results (HyperCom uses
-#' whether each gene is above 0 in each cell); counts with negative values (scaled data) and counts with genes as column names stop.
+#' whether each gene is above 0 in each cell); counts with negative values (scaled data), with genes as column
+#' names or without gene names as row names stop, and so does a data frame with columns that are not numbers.
 #' Counts held another way than a base or Matrix matrix (e.g. a DelayedArray of HDF5-backed data) are read for the genes of lrdb
 #' only, into a sparse matrix.
 #' @param counts A matrix (dense or sparse) with row names being genes and column names being cells: raw or normalized counts, not

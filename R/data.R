@@ -36,8 +36,8 @@ NULL
 #' receptor genes, NA where a receptor complex has fewer subunits). The 12 interactions named `*_CALCRL_RAMP1-3`
 #' (ADM, CALCA, CALCB, IAPP) have CellChat's genes, CALCR and a RAMP, the same as the `*_CALCR_RAMP1-3` ones: CellChat's complex
 #' table gives CALCRL_RAMP1-3 the subunit CALCR, not CALCRL. Each pair gets the same priority, and both count in the
-#' Benjamini-Hochberg adjustment. Genes follow CellChat's ligand, receptor and complex tables, which CellChat scores: its
-#' gene symbol columns give CXCL1 for CXCL8_CXCR1 and mouse Cd99 / Pilrb for CD99_PILRB, which this table had before 0.3.1
+#' Benjamini-Hochberg adjustment. Genes follow CellChat's ligand, receptor and complex tables, which CellChat scores, not its
+#' gene symbol columns (which give CXCL1 for CXCL8_CXCR1 and mouse Cd99 / Pilrb for CD99_PILRB)
 #' @examples
 #' head(cellchat.hs.lrdb)
 #' @name cellchat.hs.lrdb

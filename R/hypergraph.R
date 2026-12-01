@@ -6,8 +6,8 @@
 #'
 #' This function takes a filtered cell x gene counts matrix and table of ligand-receptor interactions to produce
 #' a table of hyperedges (a hyperedge links any number of nodes): one per ligand-receptor interaction (its genes) and one per gene
-#' (the gene and the cells that express it). Cells are nodes named by the row names of counts, so they must be unique (prefix
-#' barcodes with their sample when merging samples).
+#' (the gene and the cells that express it). Cells are nodes named by the row names of counts, so they must be unique and differ from
+#' the gene names (prefix barcodes with their sample when merging samples).
 #'
 #' Only the largest connected part of the hypergraph is kept. Cells and genes that no chain of shared hyperedges joins to it (e.g. the
 #' genes of an interaction that shares no gene with any other, and cells that express only those genes) would have no influence on

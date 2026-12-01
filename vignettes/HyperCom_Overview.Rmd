@@ -266,7 +266,8 @@ bytes.
 ### Fitting the memory
 - **Automatic.** Before scoring, HyperCom compares its estimate with `memory.gb` (default: 90% of the computer's memory, or of a
   container's or cluster job's limit on Linux). If the fastest scoring does not fit, it uses a leaner one: about 5.5 bytes per pair
-  of cells instead of 17.6, up to 1.4× slower, with priorities within ~1e-11. About 100,000 cells in one sample fit in 64 GB.
+  of cells instead of 17.6, up to 1.4× slower (measured with HyperCom 0.3.1), with priorities within ~1e-11. About 100,000 cells
+  in one sample fit in 64 GB.
   With `verbose=TRUE` you see e.g. `Scoring needs at most about 56.5 GB of memory (memory mode; exact scoring would need 177 GB)`.
   If even that does not fit, the run stops at once, giving the estimate. The estimate is an upper bound with a floor of about
   1.1 GB, so small runs report about 1.08 GB while using less, and `memory.gb` below that always stops.
@@ -355,7 +356,8 @@ adj[c("Thbs1", "Sdc4"), 1:3]
 A random walk with restart on the adjacency matrix gives the influence matrix: entry (i, j) is the share of a walk started at node
 i that ends at node j, so each row sums to 1. At every step the walk returns to its start with the restart probability `r`, so
 about `r` of each node's influence stays on itself and the rest spreads over the nodes it shares hyperedges with.
-`generate_infMat` and `HyperCom` take `r` (default 0.5). Like `adj`, `infMat` works like a matrix without being stored in full
+`generate_infMat` and `HyperCom` take `r` (default 0.5; greater than 0 and less than 1).
+Like `adj`, `infMat` works like a matrix without being stored in full
 (section 5).
 ```{r}
 infMat <- generate_infMat(adj=adj, r=0.5, outfile=NULL)

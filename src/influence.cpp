@@ -1,6 +1,6 @@
 // influence.cpp: the influence matrix F = r (I - W)^-1 with W = (1 - r) A / rowSums(A), three ways
 //
-// lu (solve_influence_cpp): bit-identical to generate_infMat of HyperCom 0.0.0.9000. That version forms W from the sparse
+// lu (solve_influence_cpp): bit-identical to generate_infMat of the original HyperCom code, which forms W from the sparse
 // adjacency, densifies it, forms M = I - W and calls solve(M), which solves M X = I with LAPACK's dgesv on a copy of M and a
 // dense identity: four or five n x n matrices at once. Here M is written straight from the adjacency (a base matrix, or the
 // slots of a dgCMatrix or dsCMatrix) and dgesv factors it in place into an identity that becomes the result: two n x n

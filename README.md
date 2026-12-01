@@ -28,7 +28,7 @@ example(HyperCom)
 
 | Your setup | What happens |
 |---|---|
-| Windows or macOS, current or previous R release (4.6 or 4.5 as of November 2026) | Installs a ready-built binary in seconds. Nothing else needed. |
+| Windows or macOS, the current or previous R release | Installs a ready-built binary in seconds. Nothing else needed. |
 | **Older R (4.2 to 4.4), or Linux** | **Builds from source: set up build tools first (below).** |
 | R 4.1 or older | Not supported: update R. |
 

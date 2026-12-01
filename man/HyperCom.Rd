@@ -54,8 +54,8 @@ pair's genes, in the priority score. 1 (the default) weighs it like the other fo
 \item{seed}{An integer seed for drawing the background pairs, so that p-values are reproducible, or NULL (the default) to use the
 session's random numbers; the session's random state is restored afterwards. Ignored without significance}
 
-\item{r}{A number greater than 0 and at most 1, the restart probability of the random walk (0.5 by default): about r of each
-node's influence stays on itself and the rest spreads over the nodes it shares hyperedges with}
+\item{r}{A number greater than 0 and less than 1, the restart probability of the random walk (0.5 by default): about r of each
+node's influence stays on itself and the rest spreads over the nodes it shares hyperedges with (at r = 1 nothing would spread)}
 
 \item{infmat.method}{A string naming the method of \code{generate_infMat}: "woodbury" (the default: fastest, least memory, and the only
 one memory mode can use), "chol" or "lu" (a dense matrix of all cells and genes squared). The methods agree to about 1e-15}
@@ -114,11 +114,12 @@ and \code{prioritize_lr}. The results are returned and written to outdir, so the
 \code{res$priority[["1"]]} or \code{score_hypercom(res$infMat, res$metadata, ligand="Thbs1", receptors="Sdc4")}. Ranking the pairs
 (\code{prioritize_lr}) takes most of the time; \code{prioritize=FALSE} skips it, for scoring chosen pairs with \code{score_hypercom} only.
 
-The input is checked first. Before the first file is written, the run stops when a cell that expresses a ligand or receptor gene
-has a missing sample or group (or one named "gene"), and when the scoring cannot fit in memory (see memory.gb); it also stops when
-no interaction of lrdb has all its genes expressed (e.g. lrdb of another species). Cells of counts that are not row names of
-metadata are left out, with a warning, and so are cells and genes not connected to the rest of the hypergraph (see
-\code{generate_hyperedges}). Priority files of other weights already in outdir are kept, with a warning.
+The input is checked first. Before the first file is written, the run stops when no interaction of lrdb has all its genes expressed
+(e.g. lrdb of another species); when a cell that expresses a ligand or receptor gene has a missing sample or group (or one named
+"gene"); when the scoring cannot fit in memory (see memory.gb; not with \code{prioritize=FALSE}); when cells share a name or are named
+like a gene; and when a sample has a single such cell. Cells of counts that are not row names of metadata are left out, with a
+warning, and so are cells and genes not connected to the rest of the hypergraph (see \code{generate_hyperedges}). Priority files already
+in outdir that the run does not write (other weights, or any with \code{prioritize=FALSE}) are kept, with a warning.
 
 Time and memory grow with the square of the number of cells per sample (see the Memory section of \code{prioritize_lr}). If a run
 stops while pairs are scored, run the same call again: it repeats the earlier steps (seconds) and continues the scoring from the

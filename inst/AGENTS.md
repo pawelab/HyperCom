@@ -84,6 +84,7 @@ Most failed runs come from the input.
   0.5 GB; 3,000 cells 34 s and 0.7 GB; 10,000 cells 6 min and 1.5 GB; 30,000 cells 53 min and 6.4 GB; 60,000 cells 3.6 h and 21 GB;
   100,000 cells 10.5 h and 53 GB. With more memory (no limit, 64 GiB job) it is up to 1.4 times faster: 10,000 cells 4.4 min and
   2.7 GB, 30,000 cells 38 min and 15 GB, 60,000 cells 2.8 h and 57 GB. Time also grows with the number of pairs.
+  Later versions are faster, mainly in memory mode (see NEWS), so for them these times are upper bounds.
 - With `significance=TRUE`, 1,000 background pairs are added and real pairs are screened too, in the same time or less: priorities
   typically within ~1e-9 of exact, up to ~1e-7 on the bundled data (1.5e-8 measured on the full bundled run); p-values and order
   exact. Use `exact.priority=TRUE` when exact priority values are needed, e.g. to compare with an older version.
@@ -126,15 +127,3 @@ Most failed runs come from the input.
 - `infmat.method="woodbury"` (the default) is fast. `"lu"` reproduces the numbers of the original release (0.0.0.9000, branch
   `handwritten`) but holds the full matrix; the two differ by about 1e-15. Branch `base-R` (0.3.1.1) is this version in R only,
   with the same results.
-
-## Change the package (source repository)
-
-- Outputs must match the original code (branch `handwritten`; fixture `tests/testthat/fixtures/handwritten.rds`). The tests compare
-  with tolerances set per result (exact where the code is exact, e.g. 1e-12 for cell scores). Never loosen a tolerance to make a test
-  pass.
-- Tests use testthat. `NOT_CRAN=true` runs all of them. `HYPERCOM_REFERENCE=<golden output folder>` adds the full-data test, which is
-  skipped otherwise; `HYPERCOM_TEST_WORKERS=<n>` sets its threads (default 4).
-- Documentation is roxygen in `R/`. Regenerate `man/` and `NAMESPACE`; never edit them by hand. After a C++ signature change, run
-  `Rcpp::compileAttributes()`.
-- `R CMD check --as-cran` must end with Status OK.
-- Add every user-visible change to `NEWS.md`.

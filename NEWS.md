@@ -7,6 +7,23 @@
   16-thread desktop; exact scoring ~7% faster. Less work, not tuning to one computer: each tile of the stored matrix is read once
   for both cells of a pair when screening, the threads share out smaller pieces of each grid, and each memory-mode pass looks up
   only its own entries. Results identical to the last bit; peak memory unchanged.
+* **More input mistakes stop before any file is written, saying what to do.** `HyperCom()` now stops at the start on a sample
+  with a single cell that expresses a ligand or receptor gene (before: after writing files 0-4), on a cell named like a gene of
+  lrdb (before: it silently merged with the gene and changed the results), on a counts data frame with a text column (e.g. a
+  gene column), on counts without gene names as row names, and says when the row names look like Ensembl IDs.
+* **Arguments checked:** `outdir=""` (it wrote to the root of the drive), `r=1` (the influence matrix was the identity and every
+  priority NaN; `r` must now be below 1), `threads=TRUE` or `1.5` (were read as 1) and, with `significance=TRUE`, a `seed` that is
+  not one number now stop with a message.
+* `HyperCom_seurat()` stops on an object that is not a Seurat object, names the available assays, and finds a layer by its exact
+  name (or its split layers): `layer="data"` on an assay without a data layer could read `scale.data` before. It stops, like
+  `HyperCom_sce()`, when no feature is a gene of lrdb, with a hint for Ensembl IDs.
+* `prioritize=FALSE` no longer stops when the scoring would not fit in `memory.gb` (it scores nothing), and warns, like
+  `prioritize=TRUE`, about priority files of an earlier run left in `outdir`.
+* Clearer messages: errors that suggest another influence method name the argument of the function called (`infmat.method` in
+  `HyperCom()`, `method` in `generate_infMat()`); a misspelled method says which values are allowed; the progress message says
+  "chol" when "woodbury" makes the full matrix (data with no more cells than interactions); `score_hypercom()` stops on a
+  missing ligand or receptor gene (`NA`) with a message.
+* HyperCom's compiled code no longer creates `.Random.seed` in a session that had none.
 
 # HyperCom 0.3.2
 

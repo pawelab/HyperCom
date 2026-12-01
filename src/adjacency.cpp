@@ -1,4 +1,4 @@
-// adjacency.cpp: adjacency matrix of a hypergraph, the same dsCMatrix as generate_adjacency_matrix of HyperCom 0.0.0.9000
+// adjacency.cpp: adjacency matrix of a hypergraph, the same dsCMatrix as generate_adjacency_matrix of the original HyperCom code
 //
 // That version counts node x edge incidences with xtabs, takes tcrossprod (CHOLMOD builds the whole product, then its upper
 // triangle), sets the diagonal to 0 (a copy) and drops nodes without neighbours (another copy). Here each column j of the

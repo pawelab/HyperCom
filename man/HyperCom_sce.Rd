@@ -65,8 +65,8 @@ the environment variable MC_CORES) caps the default. Results do not depend on it
 of a container's or cluster job's memory limit when that is smaller), or Inf for no limit. It decides between exact scoring and
 memory mode (see the Memory section of \code{prioritize_lr}). On a cluster give the job's memory request, as the computer's memory may
 be more than the job may use}
-    \item{\code{r}}{A number greater than 0 and at most 1, the restart probability of the random walk (0.5 by default): about r of each
-node's influence stays on itself and the rest spreads over the nodes it shares hyperedges with}
+    \item{\code{r}}{A number greater than 0 and less than 1, the restart probability of the random walk (0.5 by default): about r of each
+node's influence stays on itself and the rest spreads over the nodes it shares hyperedges with (at r = 1 nothing would spread)}
   }}
 }
 \value{
