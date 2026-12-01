@@ -238,7 +238,7 @@ check_connected <- function(infMat, exact){
   if(any(label != 1L)){
     stop("memory mode needs a connected hypergraph, but ", sum(label != 1L), " of its ", nrow(H), " nodes have no path to the others ",
          "(influence 0), which memory mode cannot score: make the hyperedges with generate_hyperedges, which keeps the largest connected ",
-         "part, or give the exact kernels' ", format_gb(exact), " with the memory.gb argument")
+         "part, or ", exact_hint(exact))
   }
 
   return(invisible(NULL))
@@ -338,8 +338,18 @@ block_entries <- function(blocks){
 check_tiles <- function(A, B, entries){
   if(!all(A > 0 & is.finite(A)) || !all(B > 0 & is.finite(B))){
     stop("some cells have an influence of 0 on a gene of these pairs (no path of hyperedges joins them), which memory mode cannot ",
-         "score; the exact kernels need about ", format_gb(kernel_memory(entries)[["exact"]]), ": give that with the memory.gb argument")
+         "score: ", exact_hint(kernel_memory(entries)[["exact"]]))
   }
 
   return(invisible(NULL))
+}
+
+#' Say how to give the exact kernels their memory
+#'
+#' `exact_hint` returns the end of a message that asks for the memory of the exact kernels, with the memory.gb value to give
+#' @param bytes A number of bytes the exact kernels need
+#' @returns A string
+#' @noRd
+exact_hint <- function(bytes){
+  return(paste0("give the exact kernels the ", format_gb(bytes), " they need, e.g. memory.gb=", ceiling(bytes / 1e8) / 10))
 }

@@ -52,7 +52,7 @@ pair_terms <- function(lrs, adj, infMat, metadata, threads=1, verbose=FALSE, cac
   receptors <- as.matrix(lrs[, -(1:2), drop=FALSE])
   genes <- unique(c(ligands, receptors[!is.na(receptors)]))
   check_genes(genes, rownames(infMat))
-  ge <- gene_expression(adj, cells, genes)
+  gene.exp <- gene_expression(adj, cells, genes)
 
   what <- if(bounds) "bounds" else "terms"
   parts <- if(bounds) c("lo", "hi") else "terms"
@@ -98,16 +98,16 @@ pair_terms <- function(lrs, adj, infMat, metadata, threads=1, verbose=FALSE, cac
     }
 
     for(i in rows){
-      rs <- stats::na.omit(receptors[i, ])
-      cols <- match(paste(ligands[i], rs, sep="\t"), grid.keys)
-      pc <- pair_cells(c(ligands[i], rs), ge, groups, gini.max)
-      same <- all(ligands[i] == rs)
+      subunits <- stats::na.omit(receptors[i, ])
+      cols <- match(paste(ligands[i], subunits, sep="\t"), grid.keys)
+      cells.of.pair <- pair_cells(c(ligands[i], subunits), gene.exp, groups, gini.max)
+      same <- all(ligands[i] == subunits)
       if(bounds){
-        tb <- term_bounds(scores, cols, same, pc, eps)
-        out$lo[i, ] <- tb$lo
-        out$hi[i, ] <- tb$hi
+        term.bounds <- term_bounds(scores, cols, same, cells.of.pair, eps)
+        out$lo[i, ] <- term.bounds$lo
+        out$hi[i, ] <- term.bounds$hi
       } else {
-        out$terms[i, ] <- exact_terms(scores, cols, same, pc)
+        out$terms[i, ] <- exact_terms(scores, cols, same, cells.of.pair)
       }
     }
     rm(scores)

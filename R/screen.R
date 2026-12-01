@@ -24,18 +24,18 @@ screen_grids <- function(infMat, metadata, ligands, receptors, threads=1, blocks
   if(anyNA(ligands) || anyNA(receptors)){
     stop("screening needs a ligand and a receptor for every grid: the network score (no ligand or receptor) is scored, not screened")
   }
-  gi <- grid_inputs(infMat, metadata, ligands, receptors, threads, blocks)
+  inputs <- grid_inputs(infMat, metadata, ligands, receptors, threads, blocks)
   tiles <- inherits(blocks, "hypercom_lambda")
   id.budget <- max(2^27, kernel.bytes[[if(tiles) "id" else "double"]] * block_entries(blocks))
   if(tiles){
-    sb <- screen_lambda_cpp(blocks$bytes, blocks$base, blocks$toff, blocks$D, gi$A, gi$B, gi$g$sample, gi$lc, gi$rc, threads, id.budget,
-                            keep.ids, blocks$p)
+    bounds <- screen_lambda_cpp(blocks$bytes, blocks$base, blocks$toff, blocks$D, inputs$A, inputs$B, inputs$g$sample, inputs$lc, inputs$rc,
+                                threads, id.budget, keep.ids, blocks$p)
   } else {
-    sb <- screen_blocks_cpp(blocks, gi$A, gi$B, gi$g$sample, gi$lc, gi$rc, threads, id.budget, keep.ids)
+    bounds <- screen_blocks_cpp(blocks, inputs$A, inputs$B, inputs$g$sample, inputs$lc, inputs$rc, threads, id.budget, keep.ids)
   }
 
-  return(metadata_order(list(sender.lo=sb$sender_lo, sender.hi=sb$sender_hi, receiver.lo=sb$receiver_lo, receiver.hi=sb$receiver_hi),
-                        gi$g))
+  return(metadata_order(list(sender.lo=bounds$sender_lo, sender.hi=bounds$sender_hi, receiver.lo=bounds$receiver_lo,
+                             receiver.hi=bounds$receiver_hi), inputs$g))
 }
 
 #' Bound the priority terms of ligand-receptor pairs
@@ -63,29 +63,30 @@ bound_terms <- function(lrs, adj, infMat, metadata, threads=1, verbose=FALSE, ca
 #' and of the larger upper bounds, widened by the pair's cells times 2^-52 (R's mean), and the balance between the smallest and
 #' largest Gini impurity of the possible numbers of receivers (cells whose receiver bounds lie above their sender bounds are
 #' receivers, cells whose bounds overlap may be). A cell without a score bound gives NA for max and balance.
-#' @param sb A list from screen_grids
+#' @param bounds A list from screen_grids
 #' @param cols An integer vector of the columns of the pair's subunit grids
 #' @param same A boolean of whether the ligand is the pair's only receptor subunit
 #' @param pc A list from pair_cells
 #' @param eps A double, the widening of each score bound
 #' @returns A list of two numeric vectors of five terms, lo and hi
 #' @noRd
-term_bounds <- function(sb, cols, same, pc, eps){
+term_bounds <- function(bounds, cols, same, pc, eps){
   unit <- 2^-52
-  pair.lo <- average_scores(list(sender=sb$sender.lo, receiver=sb$receiver.lo), cols)
-  pair.hi <- average_scores(list(sender=sb$sender.hi, receiver=sb$receiver.hi), cols)
-  sl <- pmax(0, pair.lo$sender[pc$present] - eps)
-  rl <- pmax(0, pair.lo$receiver[pc$present] - eps)
-  sh <- pair.hi$sender[pc$present] + eps
-  rh <- pair.hi$receiver[pc$present] + eps
-  if(anyNA(c(sl, rl, sh, rh))){
+  pair.lo <- average_scores(list(sender=bounds$sender.lo, receiver=bounds$receiver.lo), cols)
+  pair.hi <- average_scores(list(sender=bounds$sender.hi, receiver=bounds$receiver.hi), cols)
+  sender.lo <- pmax(0, pair.lo$sender[pc$present] - eps)
+  receiver.lo <- pmax(0, pair.lo$receiver[pc$present] - eps)
+  sender.hi <- pair.hi$sender[pc$present] + eps
+  receiver.hi <- pair.hi$receiver[pc$present] + eps
+  if(anyNA(c(sender.lo, receiver.lo, sender.hi, receiver.hi))){
     max.score <- balance <- c(NA_real_, NA_real_)
   } else {
-    max.score <- c(max(0, mean(pmax(sl, rl)) - length(sl) * unit), mean(pmax(sh, rh)) + length(sl) * unit)
+    max.score <- c(max(0, mean(pmax(sender.lo, receiver.lo)) - length(sender.lo) * unit),
+                   mean(pmax(sender.hi, receiver.hi)) + length(sender.lo) * unit)
     if(same){
       balance <- rep(gini_impurity(rep(FALSE, sum(pc$present))) / 0.5, 2)
     } else {
-      balance <- bound_balance(sum(pc$present), sum(rl > sh), sum(rh > sl))
+      balance <- bound_balance(sum(pc$present), sum(receiver.lo > sender.hi), sum(receiver.hi > sender.lo))
     }
   }
 
@@ -232,17 +233,17 @@ screened_priority <- function(lrs, background.lrs, weights, adj, infMat, metadat
   }
   lo <- hi <- terms
   if(any(!known)){
-    rb <- bound_terms(lrs[!known, , drop=FALSE], adj, infMat, metadata, threads, verbose, cached, kernel, label="real")
-    lo[!known, ] <- rb$lo
-    hi[!known, ] <- rb$hi
+    real.bounds <- bound_terms(lrs[!known, , drop=FALSE], adj, infMat, metadata, threads, verbose, cached, kernel, label="real")
+    lo[!known, ] <- real.bounds$lo
+    hi[!known, ] <- real.bounds$hi
   }
 
   keys <- lrs_keys(background.lrs)
-  twin <- match(keys, real.keys)
-  bg.known <- !is.na(twin)
+  real.row <- match(keys, real.keys)
+  bg.known <- !is.na(real.row)
   bg.lo <- bg.hi <- bg.terms <- empty_terms(nrow(background.lrs))
-  bg.lo[bg.known, ] <- lo[twin[bg.known], , drop=FALSE]
-  bg.hi[bg.known, ] <- hi[twin[bg.known], , drop=FALSE]
+  bg.lo[bg.known, ] <- lo[real.row[bg.known], , drop=FALSE]
+  bg.hi[bg.known, ] <- hi[real.row[bg.known], , drop=FALSE]
   hit <- cached_rows(cached, keys)
   bg.exact <- !bg.known & !is.na(hit)
   if(any(bg.exact)){
@@ -252,27 +253,29 @@ screened_priority <- function(lrs, background.lrs, weights, adj, infMat, metadat
   bg.known <- bg.known | bg.exact
   screen <- which(!bg.known)
   if(length(screen) > 0){
-    bb <- bound_terms(background.lrs[screen, , drop=FALSE], adj, infMat, metadata, threads, verbose, cached, kernel)
-    bg.lo[screen, ] <- bb$lo
-    bg.hi[screen, ] <- bb$hi
+    bg.bounds <- bound_terms(background.lrs[screen, , drop=FALSE], adj, infMat, metadata, threads, verbose, cached, kernel)
+    bg.lo[screen, ] <- bg.bounds$lo
+    bg.hi[screen, ] <- bg.bounds$hi
   }
-  odd <- !bg.known & (rowSums(!is.finite(bg.lo)) > 0 | rowSums(!is.finite(bg.hi)) > 0)
-  if(any(odd)){
-    bg.terms[odd, ] <- calculate_priority(background.lrs[odd, , drop=FALSE], adj, infMat, metadata, threads, verbose, cached, kernel)
-    bg.lo[odd, ] <- bg.hi[odd, ] <- bg.terms[odd, ]
+  unbounded <- !bg.known & (rowSums(!is.finite(bg.lo)) > 0 | rowSums(!is.finite(bg.hi)) > 0)
+  if(any(unbounded)){
+    bg.terms[unbounded, ] <- calculate_priority(background.lrs[unbounded, , drop=FALSE], adj, infMat, metadata, threads, verbose, cached,
+                                                kernel)
+    bg.lo[unbounded, ] <- bg.hi[unbounded, ] <- bg.terms[unbounded, ]
   }
-  bg.exact <- bg.exact | odd
+  bg.exact <- bg.exact | unbounded
 
   need <- !known & !(hi[, "balance"] <= lo[, "balance"])
   if(!all(known)){
     for(w in weights){
-      r <- widen_bounds(score_priority(lo, w), score_priority(hi, w))
-      b <- widen_bounds(score_priority(bg.lo, w), score_priority(bg.hi, w))
-      fin <- is.finite(r$lower) & is.finite(r$upper)
-      bfin <- is.finite(b$lower) & is.finite(b$upper)
+      real.int <- widen_bounds(score_priority(lo, w), score_priority(hi, w))
+      bg.int <- widen_bounds(score_priority(bg.lo, w), score_priority(bg.hi, w))
+      real.finite <- is.finite(real.int$lower) & is.finite(real.int$upper)
+      bg.finite <- is.finite(bg.int$lower) & is.finite(bg.int$upper)
       other <- logical(nrow(lrs))
-      other[fin] <- meets_other(r$lower[fin], r$upper[fin])
-      need <- need | (!known & (!fin | (!r$point & (other | meets(r$lower, r$upper, b$lower[bfin], b$upper[bfin])))))
+      other[real.finite] <- meets_other(real.int$lower[real.finite], real.int$upper[real.finite])
+      meets.bg <- meets(real.int$lower, real.int$upper, bg.int$lower[bg.finite], bg.int$upper[bg.finite])
+      need <- need | (!known & (!real.finite | (!real.int$point & (other | meets.bg))))
     }
   }
   need[is.na(need)] <- TRUE
@@ -284,23 +287,23 @@ screened_priority <- function(lrs, background.lrs, weights, adj, infMat, metadat
     lo[need, ] <- hi[need, ] <- terms[need, ]
   }
   exact <- known | need
-  from.real <- !is.na(twin) & exact[pmax(twin, 1)]
-  bg.terms[from.real, ] <- terms[twin[from.real], , drop=FALSE]
+  from.real <- !is.na(real.row) & exact[pmax(real.row, 1)]
+  bg.terms[from.real, ] <- terms[real.row[from.real], , drop=FALSE]
   bg.exact <- bg.exact | from.real
 
   refine <- logical(nrow(background.lrs))
   priority <- matrix(NA_real_, nrow(lrs), length(weights))
   bg.priority <- matrix(NA_real_, nrow(background.lrs), length(weights))
   for(i in seq_along(weights)){
-    plo <- score_priority(lo, weights[i])
-    phi <- score_priority(hi, weights[i])
-    point <- is.finite(plo) & plo == phi
-    priority[, i] <- (plo + phi) / 2
-    priority[point, i] <- plo[point]
+    prio.lo <- score_priority(lo, weights[i])
+    prio.hi <- score_priority(hi, weights[i])
+    point <- is.finite(prio.lo) & prio.lo == prio.hi
+    priority[, i] <- (prio.lo + prio.hi) / 2
+    priority[point, i] <- prio.lo[point]
     priority[exact, i] <- score_priority(terms[exact, , drop=FALSE], weights[i])
-    b <- widen_bounds(score_priority(bg.lo, weights[i]), score_priority(bg.hi, weights[i]))
-    bg.priority[, i] <- b$lower
-    refine <- refine | (!bg.exact & !b$point & ambiguous(b$lower, b$upper, priority[exact | point, i]))
+    bg.int <- widen_bounds(score_priority(bg.lo, weights[i]), score_priority(bg.hi, weights[i]))
+    bg.priority[, i] <- bg.int$lower
+    refine <- refine | (!bg.exact & !bg.int$point & ambiguous(bg.int$lower, bg.int$upper, priority[exact | point, i]))
   }
   if(any(refine)){
     if(verbose){

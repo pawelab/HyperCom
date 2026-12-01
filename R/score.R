@@ -74,23 +74,23 @@ grid_inputs <- function(infMat, metadata, ligands, receptors, threads=1, blocks=
   rec <- match(receptors, nodes) - 1L
   lig[is.na(lig)] <- -1L
   rec[is.na(rec)] <- -1L
-  gi <- list(g=g, lig=lig, rec=rec)
+  inputs <- list(g=g, lig=lig, rec=rec)
   lig.genes <- unique(lig[lig >= 0])
   rec.genes <- unique(rec[rec >= 0])
   if(inherits(infMat, "hypercom_influence")){
-    gi$A <- influence_slice(infMat, g$idx + 1L, lig.genes + 1L, threads)
-    gi$B <- influence_slice(infMat, rec.genes + 1L, g$idx + 1L, threads)
+    inputs$A <- influence_slice(infMat, g$idx + 1L, lig.genes + 1L, threads)
+    inputs$B <- influence_slice(infMat, rec.genes + 1L, g$idx + 1L, threads)
   } else {
-    gi$A <- infMat[g$idx + 1L, lig.genes + 1L, drop=FALSE]
-    gi$B <- infMat[rec.genes + 1L, g$idx + 1L, drop=FALSE]
+    inputs$A <- infMat[g$idx + 1L, lig.genes + 1L, drop=FALSE]
+    inputs$B <- infMat[rec.genes + 1L, g$idx + 1L, drop=FALSE]
   }
-  gi$lc <- match(lig, lig.genes, nomatch=0L) - 1L
-  gi$rc <- match(rec, rec.genes, nomatch=0L) - 1L
+  inputs$lc <- match(lig, lig.genes, nomatch=0L) - 1L
+  inputs$rc <- match(rec, rec.genes, nomatch=0L) - 1L
   if(inherits(blocks, "hypercom_lambda")){
-    check_tiles(gi$A, gi$B, blocks$entries)
+    check_tiles(inputs$A, inputs$B, blocks$entries)
   }
 
-  return(gi)
+  return(inputs)
 }
 
 #' Put cell rows in the order of the metadata
@@ -128,18 +128,18 @@ metadata_order <- function(x, g){
 #' @returns A list of two matrices, sender and receiver, with one row per cell and one column per pair
 #' @noRd
 score_grids <- function(infMat, metadata, ligands, receptors, threads=1, blocks=NULL){
-  gi <- grid_inputs(infMat, metadata, ligands, receptors, threads, blocks)
+  inputs <- grid_inputs(infMat, metadata, ligands, receptors, threads, blocks)
   if(inherits(blocks, "hypercom_lambda")){
-    sr <- score_lambda_cpp(blocks$bytes, blocks$base, blocks$toff, blocks$D, gi$A, gi$B, gi$g$sample, gi$lc, gi$rc, threads, blocks$p,
-                           blocks$passes)
+    sr <- score_lambda_cpp(blocks$bytes, blocks$base, blocks$toff, blocks$D, inputs$A, inputs$B, inputs$g$sample, inputs$lc, inputs$rc,
+                           threads, blocks$p, blocks$passes)
   } else {
     if(is.null(blocks)){
-      blocks <- grid_blocks(infMat, gi$g, threads)
+      blocks <- grid_blocks(infMat, inputs$g, threads)
     }
-    sr <- score_blocks_cpp(blocks, gi$A, gi$B, gi$g$sample, gi$lc, gi$rc, threads)
+    sr <- score_blocks_cpp(blocks, inputs$A, inputs$B, inputs$g$sample, inputs$lc, inputs$rc, threads)
   }
 
-  return(metadata_order(sr, gi$g))
+  return(metadata_order(sr, inputs$g))
 }
 
 #' Calculate the HyperCom score for each cell
