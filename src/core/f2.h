@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include "compat.h"
+#include "keys.h"
 
 namespace f2 {
 
@@ -154,10 +155,10 @@ const size_t SLACK = 8;
 const size_t TILE = 8;
 const size_t TILE_BYTES = 6 * TILE * TILE;
 
-// Byte offset in its block of entry (i, j) of a tile at or above the diagonal tiles (i / TILE <= j / TILE)
+// Byte offset in its block of entry (i, j) of a tile at or above the diagonal tiles (i / TILE <= j / TILE): keys.h, shared with the GPU
+static_assert(TILE == 8 && TILE_BYTES == 384, "keys.h tile_offset48 assumes 8 x 8 tiles of 6-byte entries");
 inline size_t tile_offset(size_t i, size_t j){
-  const size_t I = i / TILE, J = j / TILE;
-  return TILE_BYTES * (J * (J + 1) / 2 + I) + 6 * (TILE * (j % TILE) + i % TILE);
+  return (size_t) hc::tile_offset48(i, j);
 }
 
 // Entry (i, j) of the block whose tiles start at T: an entry below the diagonal tiles reads its mirror (j, i); diagonal tiles are
@@ -169,10 +170,18 @@ inline int64_t tile_value(const char *T, size_t i, size_t j){
 
 // Rows [i0, i1) of the ncol columns of tile column J of the block whose tiles start at T, column-major into strip (column b at
 // strip + b (i1 - i0)), from whole tiles: tile (I, J) at and above the diagonal, tile (J, I) transposed below it, so each tile is
-// read once for all its columns
+// read once for all its columns. The transposed tiles below the diagonal are TILE_BYTES (I + 1) apart, a growing stride no hardware
+// prefetcher follows: each is prefetched TILE_AHEAD tiles before it is read
+const size_t TILE_AHEAD = 4;
 inline void tile_strip(const char *T, size_t J, size_t ncol, size_t i0, size_t i1, int64_t *strip){
   const size_t m = i1 - i0;
   for(size_t I = i0 / TILE; TILE * I < i1; ++I){
+    const size_t A = I + TILE_AHEAD;
+    if(A > J && TILE * A < i1){
+      const char *t = T + TILE_BYTES * (A * (A + 1) / 2 + J);
+      for(size_t b = 0; b < TILE_BYTES; b += 64) hc::prefetch(t + b);
+      hc::prefetch(t + TILE_BYTES - 1);
+    }
     const size_t r0 = i0 > TILE * I ? i0 : TILE * I, r1 = i1 < TILE * I + TILE ? i1 : TILE * I + TILE;
     if(I <= J){
       const char *t = T + TILE_BYTES * (J * (J + 1) / 2 + I);

@@ -3,6 +3,10 @@
 * **The C++ kernels now come from a shared core** (`src/core/`, from `pawelab/hypercom-core`), the same source as the Python port
   `hypercom`, so R and Python give the same scores bit for bit. Results are identical to 0.3.2; no change in the R functions or
   their arguments. Nothing GPU-related was added: the package still builds with only a C++ compiler.
+* **Memory mode is ~20% faster** (`memory.gb` below what exact scoring needs): real 20,000-cell Xenium data 945 → 720 s on a
+  16-thread desktop; exact scoring ~7% faster. Less work, not tuning to one computer: each tile of the stored matrix is read once
+  for both cells of a pair when screening, the threads share out smaller pieces of each grid, and each memory-mode pass looks up
+  only its own entries. Results identical to the last bit; peak memory unchanged.
 
 # HyperCom 0.3.2
 
