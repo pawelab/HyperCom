@@ -26,7 +26,7 @@ screen_grids <- function(infMat, metadata, ligands, receptors, threads=1, blocks
   }
   gi <- grid_inputs(infMat, metadata, ligands, receptors, threads, blocks)
   tiles <- inherits(blocks, "hypercom_lambda")
-  id.budget <- max(2^27, (if(tiles) 2 else 8) * block_entries(blocks))
+  id.budget <- max(2^27, kernel.bytes[[if(tiles) "id" else "double"]] * block_entries(blocks))
   if(tiles){
     sb <- screen_lambda_cpp(blocks$bytes, blocks$base, blocks$toff, blocks$D, gi$A, gi$B, gi$g$sample, gi$lc, gi$rc, threads, id.budget,
                             keep.ids, blocks$p)

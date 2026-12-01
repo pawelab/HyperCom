@@ -19,10 +19,10 @@
 #' - "chol" makes the dense matrix faster, with one node x node matrix.
 #'
 #' A hypercom_influence works like a matrix: dim, dimnames, `infMat[i, j]` and as.matrix (the whole matrix; see
-#' `hypercom_influence`). All methods stop when r is not in (0, 1] or the matrix cannot be inverted.
+#' `hypercom_influence`). All methods stop when r is not in (0, 1) or the matrix cannot be inverted.
 #' @param adj An adjacency from generate_adjacency_matrix, or a named adjacency matrix
-#' @param r A number greater than 0 and at most 1, the restart probability of the random walk (0.5 by default): about r of each
-#' node's influence stays on itself and the rest spreads over the nodes it shares hyperedges with
+#' @param r A number greater than 0 and less than 1, the restart probability of the random walk (0.5 by default): about r of each
+#' node's influence stays on itself and the rest spreads over the nodes it shares hyperedges with (at r = 1 nothing would spread)
 #' @param method A string naming the method, "woodbury", "lu" or "chol", or NULL (the default) for "woodbury" when the hyperedges are
 #' known (adj from generate_adjacency_matrix, or hyperedges given) and "lu" otherwise
 #' @param hyperedges A data frame of the hyperedges a plain adjacency matrix was made from, needed by method "woodbury" with such a
@@ -42,11 +42,26 @@
 #' infMat[c("Thbs1", "Sdc4"), 1:3]
 #' @export
 generate_infMat <- function(adj, r=0.5, method=NULL, hyperedges=NULL, threads=NULL, outfile="4.infMat.rds"){
+  return(influence_matrix(adj, r, method, hyperedges, threads, outfile))
+}
+
+#' Calculate the influence matrix of a hypergraph
+#'
+#' `influence_matrix` is generate_infMat with the name of the method argument for messages
+#'
+#' This function takes the arguments of generate_infMat and the name its caller gives the method argument ("method" for
+#' generate_infMat, "infmat.method" for HyperCom), so that messages that suggest another method name the argument the user gave.
+#' @inheritParams generate_infMat
+#' @param arg A string naming the method argument in messages
+#' @returns An influence matrix with node names, as generate_infMat
+#' @noRd
+influence_matrix <- function(adj, r=0.5, method=NULL, hyperedges=NULL, threads=NULL, outfile=NULL, arg="method"){
   graph <- inherits(adj, "hypercom_adjacency")
   if(is.null(method)){
     method <- if(graph || !is.null(hyperedges)) "woodbury" else "lu"
   }
-  method <- match_method(method)
+  method <- match_method(method, arg)
+  quoted <- paste0(arg, "=\"", method, "\"")
   if(is.data.frame(adj)){
     adj <- as.matrix(adj)
   }
@@ -69,31 +84,31 @@ generate_infMat <- function(adj, r=0.5, method=NULL, hyperedges=NULL, threads=NU
   check_restart(r)
   if(method != "lu"){
     if(!all(is.finite(rs))){
-      stop("method \"", method, "\" needs finite adjacency weights")
+      stop(quoted, " needs finite adjacency weights")
     }
     if(!all(rs > 0)){
-      stop("method \"", method, "\" needs every node of adj to have neighbours (positive row sums)")
+      stop(quoted, " needs every node of adj to have neighbours (positive row sums)")
     }
   }
   if(method == "woodbury" && !graph && is.null(hyperedges)){
-    stop("method \"woodbury\" needs the hyperedges adj was made from")
+    stop(quoted, " needs the hyperedges adj was made from: give hyperedges, or make adj with generate_adjacency_matrix")
   }
 
   if(method == "lu"){
     infMat <- solve_influence_cpp(adj, rs, r)
   } else if(method == "chol"){
-    infMat <- solve_influence_chol_cpp(adj, rs, r)
+    infMat <- solve_influence_chol_cpp(adj, rs, r, arg)
   } else {
     if(!graph){
       H <- incidence_matrix(hyperedges, adj)
     }
-    if(ncol(H) < nrow(H)){
-      infMat <- influence_factors(H, rs, r, threads)
+    if(woodbury_factored(ncol(H), nrow(H))){
+      infMat <- influence_factors(H, rs, r, threads, arg)
     } else {
       if(graph){
         adj <- adjacency_sparse(adj)
       }
-      infMat <- solve_influence_chol_cpp(adj, rs, r)
+      infMat <- solve_influence_chol_cpp(adj, rs, r, arg)
     }
   }
   if(is.matrix(infMat) && !is.null(rownames(adj))){
@@ -108,13 +123,16 @@ generate_infMat <- function(adj, r=0.5, method=NULL, hyperedges=NULL, threads=NU
 
 #' Check the restart probability
 #'
-#' `check_restart` stops unless r is one number in (0, 1]
+#' `check_restart` stops unless r is one number in (0, 1)
+#'
+#' This function takes the restart probability and stops unless it is greater than 0 and less than 1: at r = 1 the walk never leaves
+#' its start, so the influence matrix is the identity and every priority NaN.
 #' @param r The r argument of generate_infMat or HyperCom
 #' @returns NULL, invisibly
 #' @noRd
 check_restart <- function(r){
-  if(!(is.numeric(r) && length(r) == 1 && isTRUE(r > 0 && r <= 1))){
-    stop("r must be one number in (0, 1]")
+  if(!(is.numeric(r) && length(r) == 1 && isTRUE(r > 0 && r < 1))){
+    stop("r must be one number greater than 0 and less than 1, e.g. r=0.5")
   }
 
   return(invisible(NULL))
@@ -124,13 +142,35 @@ check_restart <- function(r){
 #'
 #' `match_method` returns the full name of an influence matrix method
 #'
-#' This function takes a method name as generate_infMat's method argument and returns it matched to "woodbury", "lu" or "chol"
-#' (a unique abbreviation is completed; any other name stops).
+#' This function takes a method name as generate_infMat's method argument and returns it matched to "woodbury", "lu" or "chol" as
+#' match.arg does (a unique abbreviation is completed); any other value stops with a message that names the argument.
 #' @param method A string naming the method
+#' @param arg A string naming the argument in the message, "method" or "infmat.method"
 #' @returns A string naming the method
 #' @noRd
-match_method <- function(method){
-  return(match.arg(method, c("woodbury", "lu", "chol")))
+match_method <- function(method, arg="method"){
+  methods <- c("woodbury", "lu", "chol")
+  matched <- tryCatch(match.arg(method, methods), error=function(e) NULL)
+  if(is.null(matched)){
+    stop(arg, " must be one of \"woodbury\", \"lu\" or \"chol\" (lower case), e.g. ", arg, "=\"woodbury\"")
+  }
+
+  return(matched)
+}
+
+#' Choose whether method woodbury keeps the influence matrix as its factors
+#'
+#' `woodbury_factored` returns whether method "woodbury" keeps the factors or makes the dense matrix of "chol" instead
+#'
+#' This function takes the number of hyperedges of two or more distinct nodes and the number of nodes and returns whether there are
+#' fewer hyperedges: otherwise the hyperedge matrix the factors invert is at least as big as the node x node matrix, and the dense
+#' matrix is made instead.
+#' @param edges An integer number of hyperedges
+#' @param nodes An integer number of nodes
+#' @returns A boolean
+#' @noRd
+woodbury_factored <- function(edges, nodes){
+  return(edges < nodes)
 }
 
 #' Factor the influence matrix through the hyperedges
@@ -144,11 +184,12 @@ match_method <- function(method){
 #' @param rs A numeric vector of the row sums of the adjacency
 #' @param r A double between 0 and 1 representing the restart probability
 #' @param threads An integer number of threads, NULL for one per physical core
+#' @param arg A string naming the method argument in messages
 #' @returns A hypercom_influence: a list with H, rs, delta, Z and r
 #' @noRd
-influence_factors <- function(H, rs, r, threads=NULL){
+influence_factors <- function(H, rs, r, threads=NULL, arg="method"){
   rs <- as.numeric(rs)
-  f <- influence_factors_cpp(H@p, H@i, H@x, nrow(H), rs, r, get_threads(threads))
+  f <- influence_factors_cpp(H@p, H@i, H@x, nrow(H), rs, r, get_threads(threads), arg)
   Z <- f$Z
   dimnames(Z) <- list(edge=colnames(H), node=rownames(H))
   infMat <- list(H=H, rs=rs, delta=f$delta, Z=Z, r=r)

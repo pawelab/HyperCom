@@ -24,12 +24,28 @@
 #' dim(counts)
 #' @export
 filter_counts <- function(counts, lrdb, outfile="0.counts.rds"){
-  lrdb <- clean_lrdb(lrdb)
-  genes <- lrdb_genes(lrdb)
-  counts <- read_counts(counts, genes)
+  genes <- lrdb_genes(clean_lrdb(lrdb))
+  cc.counts <- lr_counts(read_counts(counts, genes), genes)
+
+  if(!is.null(outfile)){
+    saveRDS(cc.counts, outfile)
+  }
+  return(cc.counts)
+}
+
+#' Keep the expressed ligand and receptor genes of counts
+#'
+#' `lr_counts` returns the cell x gene counts of the genes of lrdb that some cell expresses
+#'
+#' This function is filter_counts on counts from read_counts and the genes of a clean lrdb, without writing a file.
+#' @param counts A matrix (dense or sparse) or data frame with row names being genes and column names being cells, from read_counts
+#' @param genes A vector of strings of the genes of lrdb, from lrdb_genes
+#' @returns A matrix with row names being cells and column names being the expressed genes, sparse if counts is sparse
+#' @noRd
+lr_counts <- function(counts, genes){
   features <- intersect(rownames(counts), genes)
   if(length(features) == 0 && any(colnames(counts) %in% genes)){
-    stop("counts has genes as column names: give a gene x cell matrix, e.g. t(counts)")
+    stop_transposed()
   }
   dup.genes <- unique(rownames(counts)[duplicated(rownames(counts)) & rownames(counts) %in% features])
   if(length(dup.genes) > 0){
@@ -42,12 +58,8 @@ filter_counts <- function(counts, lrdb, outfile="0.counts.rds"){
   }
   genes.exp <- Matrix::colMeans(lr.exp, na.rm=TRUE)
   genes.filter <- features[which(genes.exp > 0)]
-  cc.counts <- lr.exp[, genes.filter, drop=FALSE]
 
-  if(!is.null(outfile)){
-    saveRDS(cc.counts, outfile)
-  }
-  return(cc.counts)
+  return(lr.exp[, genes.filter, drop=FALSE])
 }
 
 #' Clean a table of ligand-receptor interactions
@@ -141,20 +153,53 @@ lrdb_genes <- function(lrdb){
 #'
 #' This function takes a gene x cell counts object and the genes of lrdb. Base and Matrix matrices and data frames are returned as
 #' they are; any other object (e.g. a DelayedArray of HDF5-backed data) is read for the given genes only, into a sparse matrix, so the
-#' rest of it is never loaded.
+#' rest of it is never loaded. It stops on a data frame with columns that are not numbers (e.g. a column of gene names) and on counts
+#' without gene names as row names (a data frame's automatic row names 1, 2, ... are none), saying how to fix them.
 #' @param counts A matrix-like object with row names being genes and column names being cells
 #' @param genes A vector of strings of gene names
 #' @returns A matrix with row names being genes and column names being cells
 #' @noRd
 read_counts <- function(counts, genes){
+  if(is.data.frame(counts)){
+    text <- colnames(counts)[!vapply(counts, is.numeric, logical(1))]
+    if(length(text) > 0){
+      stop("counts is a data frame with columns that are not numbers (", paste(utils::head(text, 5), collapse=", "), "): put the gene ",
+           "names in the row names and keep only the counts, e.g. rownames(counts) <- counts$", text[1], "; counts$", text[1], " <- NULL")
+    }
+  }
+  named <- !is.null(rownames(counts)) && !(is.data.frame(counts) && .row_names_info(counts) < 0)
+  if(!named){
+    if(any(colnames(counts) %in% genes)){
+      stop_transposed()
+    }
+    stop("counts has no row names: give the gene names (symbols of the species of lrdb) as its row names")
+  }
   if(is.matrix(counts) || methods::is(counts, "Matrix") || is.data.frame(counts)){
     return(counts)
   }
-  if(is.null(rownames(counts)) || is.null(colnames(counts))){
+  if(is.null(colnames(counts))){
     stop("counts needs row names (genes) and column names (cells)")
   }
 
   return(methods::as(counts[rownames(counts) %in% genes, , drop=FALSE], "dgCMatrix"))
+}
+
+#' Stop on transposed counts
+#'
+#' `stop_transposed` stops saying that counts has genes as column names and how to transpose it
+#' @returns Does not return
+#' @noRd
+stop_transposed <- function(){
+  stop("counts has genes as column names: give a gene x cell matrix, e.g. t(counts)")
+}
+
+#' Name the bundled databases of each species
+#'
+#' `species_hint` returns the hint of messages about the species of counts and lrdb
+#' @returns A string
+#' @noRd
+species_hint <- function(){
+  return("cellchat.mm.lrdb mouse, cellchat.hs.lrdb human")
 }
 
 #' Generate a table of ligand-receptor interactions present in a counts matrix
@@ -173,7 +218,23 @@ read_counts <- function(counts, genes){
 #' head(lrs)
 #' @export
 generate_lrs_table <- function(counts, lrdb, outfile="1.lrs.csv"){
-  lrdb <- clean_lrdb(lrdb)
+  lrs <- lrs_table(counts, clean_lrdb(lrdb))
+
+  if(!is.null(outfile)){
+    utils::write.csv(lrs, outfile, row.names=FALSE)
+  }
+  return(lrs)
+}
+
+#' Keep the interactions whose genes are all expressed
+#'
+#' `lrs_table` is generate_lrs_table on a clean lrdb, without writing a file
+#' @param counts A filtered matrix with row names being cells and column names being genes, from filter_counts
+#' @param lrdb A data frame of ligand-receptor interactions from clean_lrdb
+#' @returns A data frame of the interactions of lrdb whose genes are all column names of counts, without receptor columns that are
+#' empty for all of them
+#' @noRd
+lrs_table <- function(counts, lrdb){
   genes <- as.matrix(lrdb[, -1, drop=FALSE])
   found <- matrix(genes %in% colnames(counts), nrow=nrow(genes), ncol=ncol(genes)) | is.na(genes)
   keep <- rowSums(!found) == 0
@@ -182,8 +243,5 @@ generate_lrs_table <- function(counts, lrdb, outfile="1.lrs.csv"){
     lrdb <- Filter(function(x)!all(is.na(x)), lrdb)
   }
 
-  if(!is.null(outfile)){
-    utils::write.csv(lrdb, outfile, row.names=FALSE)
-  }
   return(lrdb)
 }

@@ -10,22 +10,34 @@ test_that("HyperCom runs the whole pipeline with defaults, returns its results i
   expect_identical(normalizePath(getwd()), normalizePath(dir))
 })
 
-test_that("HyperCom_seurat and HyperCom_sce reproduce handwritten from a Seurat object and a SingleCellExperiment", {
-  wrappers <- list(SeuratObject=function(){
-    seurat <- suppressWarnings(SeuratObject::CreateSeuratObject(counts=fx$input$counts, meta.data=fx$input$metadata))
-    return(HyperCom_seurat(seurat, fx$input$lrdb, sample="sample", group="condition", outdir=rundir))
-  }, SingleCellExperiment=function(){
-    sce <- SingleCellExperiment::SingleCellExperiment(assays=list(counts=fx$input$counts), colData=fx$input$metadata)
-    return(HyperCom_sce(sce, fx$input$lrdb, sample="sample", group="condition", outdir=rundir))
-  })
-  for(pkg in names(wrappers)){
-    if(!requireNamespace(pkg, quietly=TRUE)){
-      next
-    }
-    rundir <- file.path(withr::local_tempdir(), "run")
+test_that("HyperCom_seurat reproduces handwritten from a Seurat object", {
+  skip_if_not_installed("SeuratObject")
+  seurat <- suppressWarnings(SeuratObject::CreateSeuratObject(counts=fx$input$counts, meta.data=fx$input$metadata))
+  rundir <- file.path(withr::local_tempdir(), "run")
 
-    expect_run_result(quietly(wrappers[[pkg]]()), rundir)
-  }
+  expect_run_result(quietly(HyperCom_seurat(seurat, fx$input$lrdb, sample="sample", group="condition", outdir=rundir)), rundir)
+})
+
+test_that("HyperCom_sce reproduces handwritten from a SingleCellExperiment", {
+  skip_if_not_installed("SingleCellExperiment")
+  sce <- SingleCellExperiment::SingleCellExperiment(assays=list(counts=fx$input$counts), colData=fx$input$metadata)
+  rundir <- file.path(withr::local_tempdir(), "run")
+
+  expect_run_result(quietly(HyperCom_sce(sce, fx$input$lrdb, sample="sample", group="condition", outdir=rundir)), rundir)
+})
+
+test_that("HyperCom_seurat stops on another object, an unknown assay, a layer it lacks and Ensembl IDs, and never reads scale.data", {
+  skip_if_not_installed("SeuratObject")
+  seurat <- suppressWarnings(SeuratObject::CreateSeuratObject(counts=fx$input$counts, meta.data=fx$input$metadata))
+  scaled <- matrix(-1, 20, ncol(seurat), dimnames=list(rownames(seurat)[1:20], colnames(seurat)))
+  scaled <- suppressWarnings(SeuratObject::SetAssayData(seurat, layer="scale.data", new.data=scaled))
+  ensembl <- suppressWarnings(SeuratObject::CreateSeuratObject(counts=`rownames<-`(fx$input$counts,
+                                                                                   sprintf("ENSMUSG%011d", seq_len(nrow(fx$input$counts))))))
+
+  expect_error(HyperCom_seurat(fx$input$counts, fx$input$lrdb), "seurat must be a Seurat object")
+  expect_error(HyperCom_seurat(seurat, fx$input$lrdb, assay="SCT"), "no assay \"SCT\" in seurat; available: RNA", fixed=TRUE)
+  expect_error(HyperCom_seurat(scaled, fx$input$lrdb, layer="data", outdir=NULL), "no layer \"data\"", fixed=TRUE)
+  expect_error(HyperCom_seurat(ensembl, fx$input$lrdb, outdir=NULL), "not Ensembl IDs")
 })
 
 test_that("the wrappers pass their other arguments on to HyperCom, and unknown ones stop", {
@@ -59,7 +71,7 @@ test_that("get_sce_assay reads delayed assays for the lrdb genes and stops on ba
 
 test_that("get_seurat_layer returns the counts of v3 and v5 assays and names the layers when one is missing", {
   skip_if_not_installed("SeuratObject")
-  missing <- c(v3="is not a layer of assay \"RNA\"", v5="no layer matching \"spliced\" in assay \"RNA\"")
+  missing <- c(v3="is not a layer of assay \"RNA\"", v5="no layer \"spliced\" in assay \"RNA\"")
   for(version in c("v3", "v5")){
     withr::local_options(Seurat.object.assay.version=version)
     seurat <- suppressWarnings(SeuratObject::CreateSeuratObject(counts=fx$input$counts))

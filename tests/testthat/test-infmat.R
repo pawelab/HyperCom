@@ -51,7 +51,7 @@ test_that("method woodbury counts nodes listed twice and ignores hyperedges of o
   adj <- generate_adjacency_matrix(hyperedges, outfile=NULL)
 
   expect_identical(rownames(adj), c("a", "b", "c", "d", "e"))
-  for(r in c(0.5, 0.3, 1)){
+  for(r in c(0.5, 0.3, 0.9)){
     lu <- generate_infMat(adj, r=r, outfile=NULL, method="lu")
 
     expect_lt(max_rel(generate_infMat(adj, r=r, outfile=NULL, method="woodbury", hyperedges=hyperedges, threads=test_threads(2)), lu),
@@ -84,7 +84,7 @@ test_that("methods chol and woodbury stop on input they cannot invert", {
   expect_error(generate_infMat(adj, outfile=NULL, method="woodbury", hyperedges=extra), "do not match adj")
   expect_error(generate_infMat(adj, outfile=NULL, method="woodbury", hyperedges=hyperedges[-1, ]), "do not match adj")
   expect_error(generate_infMat(unname(dense), outfile=NULL, method="woodbury", hyperedges=hyperedges), "do not match adj")
-  expect_error(generate_infMat(adj, outfile=NULL, method="qr"), "should be one of")
+  expect_error(generate_infMat(adj, outfile=NULL, method="qr"), "method must be one of \"woodbury\", \"lu\" or \"chol\"")
 })
 
 test_that("method woodbury takes the nodes of adj in any order and falls back to chol when hyperedges are at least as many as nodes", {

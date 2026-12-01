@@ -11,12 +11,6 @@ namespace {
 
 hc::ScreenIds kept_ids;                 // bucket ids kept across calls (keep_ids), freed by screen_release_cpp
 
-hc::GridArgs grid_args(const Rcpp::NumericMatrix &A, const Rcpp::NumericMatrix &B, const Rcpp::IntegerVector &sample,
-                       const Rcpp::IntegerVector &lig, const Rcpp::IntegerVector &rec){
-  return {REAL(A), (size_t) A.nrow(), (size_t) A.ncol(), REAL(B), (size_t) B.nrow(), (size_t) B.ncol(), INTEGER(sample),
-          (size_t) sample.size(), INTEGER(lig), INTEGER(rec), (size_t) lig.size(), (size_t) rec.size()};
-}
-
 // The four bound matrices of the checked grids, sender_lo, sender_hi, receiver_lo, receiver_hi
 Rcpp::List run_screen(const hc::GridScreen &gs, size_t G, int threads, double id_budget, bool keep_ids){
   const size_t n = gs.cells();
@@ -30,7 +24,7 @@ Rcpp::List run_screen(const hc::GridScreen &gs, size_t G, int threads, double id
 
 }  // namespace
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::List screen_blocks_cpp(Rcpp::NumericVector blocks, Rcpp::NumericMatrix A, Rcpp::NumericMatrix B, Rcpp::IntegerVector sample,
                              Rcpp::IntegerVector lig, Rcpp::IntegerVector rec, int threads, double id_budget, bool keep_ids=false){
   const hc::GridScreen gs = r_call([&]{ return hc::GridScreen(grid_args(A, B, sample, lig, rec), REAL(blocks), blocks.size()); });
@@ -41,7 +35,7 @@ Rcpp::List screen_blocks_cpp(Rcpp::NumericVector blocks, Rcpp::NumericMatrix A, 
 // Memory mode: screen_blocks_cpp on the keys of core/f2.h, from Λ's tiles (bytes, base, toff as influence_lambda_cpp returns them, made
 // at p fractional bits), D the adjacency's row sums of the cells in the order of sample; A and B positive and finite (else R screens
 // the blocks). Bounds of the memory-mode scores; ids kept as screen_blocks_cpp keeps them, in the same buffers
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::List screen_lambda_cpp(Rcpp::RawVector bytes, Rcpp::NumericVector base, Rcpp::NumericVector toff, Rcpp::NumericVector D,
                              Rcpp::NumericMatrix A, Rcpp::NumericMatrix B, Rcpp::IntegerVector sample, Rcpp::IntegerVector lig,
                              Rcpp::IntegerVector rec, int threads, double id_budget, bool keep_ids, int p){
@@ -54,7 +48,7 @@ Rcpp::List screen_lambda_cpp(Rcpp::RawVector bytes, Rcpp::NumericVector base, Rc
 }
 
 // Free the bucket ids that screen_blocks_cpp and screen_lambda_cpp kept (keep_ids)
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 void screen_release_cpp(){
   kept_ids.release();
 }

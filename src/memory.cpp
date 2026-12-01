@@ -3,7 +3,7 @@
 #include "core/platform.h"
 
 // Bytes of physical memory, NA when the system does not tell
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 double physical_memory_cpp(){
   const double bytes = hc::physical_memory_bytes();
 

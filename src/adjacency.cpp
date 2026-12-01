@@ -18,7 +18,7 @@
 
 const size_t SCAN_RATIO = 16;          // column j: its touched rows are sorted when fewer than j / 16, else rows 0..j-1 are scanned
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::List adjacency_cpp(Rcpp::IntegerVector node, Rcpp::IntegerVector edge, int n_nodes, int n_edges){
   const size_t R = node.size(), N = n_nodes, E = n_edges;
   if((size_t) edge.size() != R) Rcpp::stop("adjacency matrix: one edge per node entry");
@@ -93,7 +93,10 @@ Rcpp::List adjacency_cpp(Rcpp::IntegerVector node, Rcpp::IntegerVector edge, int
       }
     }
     nnz += m + 1;
-    if(nnz > (size_t) INT_MAX) Rcpp::stop("adjacency matrix: too many node pairs for a sparse matrix (at most 2^31 - 1)");
+    if(nnz > (size_t) INT_MAX){
+      Rcpp::stop("the adjacency has more node pairs than a sparse matrix can hold (2^31 - 1): use influence method \"woodbury\" (the "
+                 "default), which does not need it, and slice adj instead of as.matrix(adj)");
+    }
     p[new_idx[j] + 1] = (int) nnz;
   }
 

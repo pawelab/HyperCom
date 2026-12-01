@@ -35,7 +35,7 @@ grid_cells <- function(nodes, metadata){
   if(anyNA(metadata$sample)){
     stop("metadata has missing samples: make it with generate_metadata")
   }
-  cells <- metadata$sample != "gene"
+  cells <- cell_rows(metadata)
   if(!any(cells)){
     stop("metadata has no cells: make it with generate_metadata from metadata whose row names are the cell names")
   }
@@ -198,11 +198,14 @@ score_hypercom <- function(infMat, metadata, ligand=NULL, receptors=NULL, thread
   if(is.null(ligand) != is.null(receptors)){
     stop("give both ligand and receptors for a pair score, or neither for the network score")
   }
-  if(!is.null(ligand) && length(ligand) != 1){
-    stop("ligand must be one gene")
+  if(!is.null(ligand) && (length(ligand) != 1 || is.na(ligand))){
+    stop("ligand must be one gene, e.g. ligand=\"Thbs1\", or NULL with receptors NULL for the network score")
   }
   if(!is.null(receptors) && complex.size == 0){
     stop("receptors must name at least one gene")
+  }
+  if(anyNA(receptors)){
+    stop("receptors must be gene names without NA, e.g. receptors=c(\"Tgfbr1\", \"Tgfbr2\")")
   }
   kernel <- choose_kernel(infMat, metadata, memory.gb, verbose)
   blocks <- NULL
@@ -218,7 +221,7 @@ score_hypercom <- function(infMat, metadata, ligand=NULL, receptors=NULL, thread
   }
 
   sr <- average_scores(sr, cols)
-  sr <- data.frame(cell=metadata$cell[metadata$sample != "gene"], sender=sr$sender, receiver=sr$receiver)
+  sr <- data.frame(cell=metadata$cell[cell_rows(metadata)], sender=sr$sender, receiver=sr$receiver)
   if(!is.null(receptors) && all(ligand == receptors)){
     sr$dif <- 0
   } else {

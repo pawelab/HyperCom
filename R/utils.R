@@ -98,24 +98,26 @@ name_block <- function(A, idx, drop){
 #'
 #' This function takes an optional thread count and returns it, or, when it is NULL, the available physical cores: hyperthreads and
 #' big grids compete for the same caches. Never more than the available (logical) cores: a larger thread count warns. A thread count
-#' below 1 stops.
+#' that is not one whole number of at least 1 stops; a string of digits (e.g. from an environment variable) is read as its number.
 #' @param threads An integer number of threads or NULL
 #' @returns An integer number of threads
 #' @noRd
 get_threads <- function(threads=NULL){
   cores <- parallelly::availableCores()
   if(!is.null(threads)){
-    threads <- suppressWarnings(as.numeric(threads))
-    if(length(threads) != 1 || is.na(threads)){
-      stop("threads must be one number")
+    if(!is.logical(threads)){
+      threads <- suppressWarnings(as.numeric(threads))
+    }
+    if(!is.numeric(threads) || length(threads) != 1 || is.na(threads) || threads != floor(threads)){
+      stop("threads must be one whole number, e.g. threads=4, or NULL for one thread per physical core")
     }
     if(threads < 1){
       stop("threads must be at least 1")
     }
-    if(floor(threads) > cores){
+    if(threads > cores){
       warning("threads=", threads, " is more than the ", cores, " available cores: using ", cores)
     }
-    return(as.integer(min(floor(threads), cores)))
+    return(as.integer(min(threads, cores)))
   }
   cores <- min(cores, physical_cores(), na.rm=TRUE)
 
@@ -152,8 +154,8 @@ physical_cores <- function(){
 #'
 #' `check_outdir` stops unless outdir is one string naming a directory, or NULL for writing no files
 #'
-#' This function takes the outdir argument of prioritize_lr or HyperCom and stops unless it is NULL or one string that does not name
-#' an existing file.
+#' This function takes the outdir argument of prioritize_lr or HyperCom and stops unless it is NULL or one non-empty string that does
+#' not name an existing file (an empty string would write to the root of the drive).
 #' @param outdir The outdir argument
 #' @returns NULL, invisibly
 #' @noRd
@@ -161,11 +163,28 @@ check_outdir <- function(outdir){
   if(is.null(outdir)){
     return(invisible(NULL))
   }
-  if(!(is.character(outdir) && length(outdir) == 1 && !is.na(outdir))){
+  if(!(is.character(outdir) && length(outdir) == 1 && !is.na(outdir) && nzchar(outdir))){
     stop("outdir must be one string naming the output directory, or NULL to write no files")
   }
   if(file.exists(outdir) && !dir.exists(outdir)){
     stop("outdir names a file, not a directory: ", outdir)
+  }
+
+  return(invisible(NULL))
+}
+
+#' Check the seed argument
+#'
+#' `check_seed` stops unless seed is NULL or one number that set.seed takes
+#'
+#' This function takes the seed argument of prioritize_lr or HyperCom, which is read only with significance, and stops unless it is
+#' NULL or one finite number within R's integers (set.seed keeps its whole part).
+#' @param seed The seed argument
+#' @returns NULL, invisibly
+#' @noRd
+check_seed <- function(seed){
+  if(!is.null(seed) && !(is.numeric(seed) && length(seed) == 1 && is.finite(seed) && abs(seed) <= .Machine$integer.max)){
+    stop("seed must be one number, e.g. seed=1, or NULL to use the session's random numbers")
   }
 
   return(invisible(NULL))

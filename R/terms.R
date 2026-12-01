@@ -41,7 +41,7 @@ calculate_priority <- function(lrs, adj, infMat, metadata, threads=1, verbose=FA
 #' such matrices, lo and hi
 #' @noRd
 pair_terms <- function(lrs, adj, infMat, metadata, threads=1, verbose=FALSE, cached=NULL, kernel=NULL, bounds=FALSE, label="real"){
-  cells.idx <- metadata$sample != "gene"
+  cells.idx <- cell_rows(metadata)
   cells <- metadata$cell[cells.idx]
   groups <- metadata$group[cells.idx]
   sizes <- tabulate(as.integer(factor(metadata$sample[cells.idx])))
@@ -84,7 +84,8 @@ pair_terms <- function(lrs, adj, infMat, metadata, threads=1, verbose=FALSE, cac
     }
   }
   n.grids <- nrow(pair_grids(ligands[todo], receptors[todo, , drop=FALSE]))
-  size <- batch_size(threads, length(cells), sizes, n.grids, if(bounds) 32 else 16)
+  score.bytes <- kernel.bytes[["double"]] * (if(bounds) 4 else 2)    # per cell and grid: sender and receiver, or their bounds
+  size <- batch_size(threads, length(cells), sizes, n.grids, score.bytes)
   progress <- start_progress(nrow(lrs), sum(done), n.grids, pairs.done)
   for(rows in batch_pairs(ligands[todo], receptors[todo, , drop=FALSE], size)){
     rows <- todo[rows]
@@ -496,7 +497,7 @@ batch_pairs <- function(ligands, receptors, size){
 #' @param bytes A number of bytes of cell scores per cell and grid
 #' @returns An integer number of grids per batch
 #' @noRd
-batch_size <- function(threads, cells, sample.sizes, n.grids, bytes=16){
+batch_size <- function(threads, cells, sample.sizes, n.grids, bytes=2 * kernel.bytes[["double"]]){
   size <- max(threads, min(max(256, 32 * threads), floor(2^26 / (bytes * cells))))
   kc <- kernel_constants_cpp()
   if(kc$grid.entry.bytes * cell_pairs(sample.sizes) > kc$cache.budget){

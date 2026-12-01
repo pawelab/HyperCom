@@ -34,6 +34,26 @@
 #' @export
 generate_metadata <- function(infMat, metadata, sample=NULL, group=NULL, keep=NULL, outfile="5.metadata.csv"){
   check_columns(metadata, sample, group, keep)
+  clean.df <- metadata_table(infMat, metadata, sample, group, keep)
+
+  if(!is.null(outfile)){
+    utils::write.csv(clean.df, outfile, row.names=FALSE)
+  }
+  return(clean.df)
+}
+
+#' Make the node metadata of an influence matrix
+#'
+#' `metadata_table` is generate_metadata on checked columns (check_columns), without writing a file
+#'
+#' This function takes the arguments of generate_metadata, whose columns are checked, and whether to check the labels of the cells in
+#' the graph: HyperCom has checked them already, on the cells that express a ligand or receptor gene (a superset of those in the
+#' graph). The sample sizes are always checked, as cells left out of the hypergraph can leave a sample with fewer than 2.
+#' @inheritParams generate_metadata
+#' @param check.labels A boolean of whether to check the sample and group labels of the cells in the graph (check_labels)
+#' @returns A data frame with columns cell, sample, group and the kept columns, as generate_metadata
+#' @noRd
+metadata_table <- function(infMat, metadata, sample=NULL, group=NULL, keep=NULL, check.labels=TRUE){
   index <- data.frame(cell=row.names(infMat), check.names=FALSE)
   cells <- rownames(metadata)
 
@@ -44,12 +64,10 @@ generate_metadata <- function(infMat, metadata, sample=NULL, group=NULL, keep=NU
   if(!any(in.graph)){
     stop("no node of infMat is a row name of metadata: the row names of metadata must be the cell names of the counts")
   }
-  check_labels(sample.vals[in.graph], group.vals[in.graph])
-  sizes <- table(sample.vals[in.graph])
-  if(any(sizes < 2)){
-    stop("every sample needs at least 2 cells in the graph (cells that express a ligand or receptor gene), as cells are compared only ",
-         "within their sample; remove the cells of: ", paste(names(sizes)[sizes < 2], collapse=", "))
+  if(check.labels){
+    check_labels(sample.vals[in.graph], group.vals[in.graph])
   }
+  check_sample_sizes(sample.vals[in.graph])
 
   clean.df <- data.frame(cell=cells, sample=sample.vals, group=group.vals, check.names=FALSE)
   clean.df$sample <- factor(clean.df$sample, levels=unique(c(clean.df$sample, "gene")))
@@ -78,11 +96,26 @@ generate_metadata <- function(infMat, metadata, sample=NULL, group=NULL, keep=NU
     }
   }
 
-  if(!is.null(outfile)){
-    utils::write.csv(clean.df, outfile, row.names=FALSE)
+  return(clean.df)
+}
+
+#' Check that every sample has 2 cells
+#'
+#' `check_sample_sizes` stops when a sample has fewer than 2 cells, naming the samples
+#'
+#' This function takes the sample of every cell in the graph (or of every cell that expresses a ligand or receptor gene, a superset) and
+#' stops when a sample has a single cell: cells are compared only within their sample.
+#' @param sample.vals A vector of strings of the sample of each cell
+#' @returns NULL, invisibly
+#' @noRd
+check_sample_sizes <- function(sample.vals){
+  sizes <- table(sample.vals)
+  if(any(sizes < 2)){
+    stop("every sample needs at least 2 cells in the graph (cells that express a ligand or receptor gene), as cells are compared only ",
+         "within their sample; remove the cells of: ", paste(names(sizes)[sizes < 2], collapse=", "))
   }
 
-  return(clean.df)
+  return(invisible(NULL))
 }
 
 #' Get the sample or group label of every cell
@@ -141,11 +174,21 @@ check_metadata <- function(metadata, significance=FALSE){
   if(!is.data.frame(metadata) || !all(c("cell", "sample", "group") %in% colnames(metadata))){
     stop(msg)
   }
-  if(significance && !any(metadata$sample == "gene", na.rm=TRUE)){
+  if(significance && !any(!cell_rows(metadata), na.rm=TRUE)){
     stop(msg, ", with its gene rows: the background pairs of the p-values are drawn from them")
   }
 
   return(invisible(NULL))
+}
+
+#' Find the cell rows of metadata made by generate_metadata
+#'
+#' `cell_rows` returns which rows of the metadata are cells, not genes (sample "gene")
+#' @param metadata A data frame from generate_metadata
+#' @returns A logical vector, one per row, NA where the sample is missing
+#' @noRd
+cell_rows <- function(metadata){
+  return(metadata$sample != "gene")
 }
 
 #' Check the metadata columns named by the arguments

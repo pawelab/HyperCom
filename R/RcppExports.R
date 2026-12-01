@@ -9,12 +9,12 @@ solve_influence_cpp <- function(adj, rs, r) {
     .Call(`_HyperCom_solve_influence_cpp`, adj, rs, r)
 }
 
-solve_influence_chol_cpp <- function(adj, rs, r) {
-    .Call(`_HyperCom_solve_influence_chol_cpp`, adj, rs, r)
+solve_influence_chol_cpp <- function(adj, rs, r, arg = "method") {
+    .Call(`_HyperCom_solve_influence_chol_cpp`, adj, rs, r, arg)
 }
 
-influence_factors_cpp <- function(hp, hi, hx, n, rs, r, threads) {
-    .Call(`_HyperCom_influence_factors_cpp`, hp, hi, hx, n, rs, r, threads)
+influence_factors_cpp <- function(hp, hi, hx, n, rs, r, threads, arg = "method") {
+    .Call(`_HyperCom_influence_factors_cpp`, hp, hi, hx, n, rs, r, threads, arg)
 }
 
 influence_block_cpp <- function(hp, hi, hx, n, rs, delta, Z, r, rows, cols, threads) {
@@ -37,8 +37,8 @@ physical_memory_cpp <- function() {
     .Call(`_HyperCom_physical_memory_cpp`)
 }
 
-score_blocks_cpp <- function(blocks, A, B, sample, lig, rec, threads, passes = 1L) {
-    .Call(`_HyperCom_score_blocks_cpp`, blocks, A, B, sample, lig, rec, threads, passes)
+score_blocks_cpp <- function(blocks, A, B, sample, lig, rec, threads) {
+    .Call(`_HyperCom_score_blocks_cpp`, blocks, A, B, sample, lig, rec, threads)
 }
 
 score_lambda_cpp <- function(bytes, base, toff, D, A, B, sample, lig, rec, threads, p, passes) {

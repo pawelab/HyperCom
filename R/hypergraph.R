@@ -27,11 +27,46 @@
 #' @export
 generate_hyperedges <- function(counts, lrs, outfile="2.hyperedges.csv"){
   lrs <- clean_lrdb(lrs, "lrs", empty.ok=TRUE)
-  dup.cells <- unique(rownames(counts)[duplicated(rownames(counts))])
+  check_cell_names(rownames(counts), c(colnames(counts), lrdb_genes(lrs)))
+  edges <- hyperedge_table(counts, lrs)
+
+  if(!is.null(outfile)){
+    utils::write.csv(edges, outfile, row.names=FALSE)
+  }
+  return(edges)
+}
+
+#' Check the cell names of counts
+#'
+#' `check_cell_names` stops when cells share a name, or a cell is named like a gene
+#'
+#' This function takes the cell names and the gene names of the hypergraph and stops, naming up to 10, on cell names used more than
+#' once and on cell names that are also gene names: cells and genes are both nodes named by their names, so either would merge nodes.
+#' @param cells A vector of strings of cell names
+#' @param genes A vector of strings of gene names
+#' @returns NULL, invisibly
+#' @noRd
+check_cell_names <- function(cells, genes){
+  dup.cells <- unique(cells[duplicated(cells)])
   if(length(dup.cells) > 0){
     stop("cell names used by several cells of counts (prefix them with their sample): ", paste(utils::head(dup.cells, 10), collapse=", "))
   }
+  gene.cells <- unique(cells[cells %in% genes])
+  if(length(gene.cells) > 0){
+    stop("cell names of counts must differ from its gene names (cells and genes are both nodes of the hypergraph); cells named like a ",
+         "gene: ", paste(utils::head(gene.cells, 10), collapse=", "), ". Rename them, e.g. prefix the barcodes with their sample")
+  }
 
+  return(invisible(NULL))
+}
+
+#' Make the hyperedges of counts and interactions
+#'
+#' `hyperedge_table` is generate_hyperedges on a clean lrs and checked cell names (check_cell_names), without writing a file
+#' @inheritParams generate_hyperedges
+#' @returns A data frame with columns edge, node and weight, as generate_hyperedges
+#' @noRd
+hyperedge_table <- function(counts, lrs){
   lr.edges <- unique(tidyr::pivot_longer(lrs, -1, values_to="node", names_to=NULL, values_drop_na=TRUE))
   lr.edges$weight <- 1
   colnames(lr.edges) <- c("edge", "node", "weight")
@@ -59,12 +94,7 @@ generate_hyperedges <- function(counts, lrs, outfile="2.hyperedges.csv"){
   exp.edges <- data.frame(edge=rownames(X)[X@i[expressed] + 1], node=colnames(X)[cell.idx[expressed]], weight=rep(1, sum(expressed)),
                           check.names=FALSE)
 
-  edges <- rbind(lr.edges, gene.edges, exp.edges)
-
-  if(!is.null(outfile)){
-    utils::write.csv(edges, outfile, row.names=FALSE)
-  }
-  return(edges)
+  return(rbind(lr.edges, gene.edges, exp.edges))
 }
 
 #' Find the nodes outside the largest connected part of a hypergraph

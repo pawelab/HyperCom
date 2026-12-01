@@ -1,12 +1,20 @@
 # Grid kernels of prioritize_lr and score_hypercom: the memory a run may use, and the choice between the exact kernels (the
 # within-sample blocks of the influence matrix) and memory mode (integer keys of -ln F kept as 8 x 8 tiles of each block's upper
-# triangle, src/f2.h, ranked in passes over the key range; scores within ~1e-11 of the exact kernels')
+# triangle, src/core/f2.h, ranked in passes over the key range; scores within ~1e-11 of the exact kernels')
 
 #' Number of passes of memory mode
 #'
 #' `memory.passes` is the number of passes over the key range in which memory mode ranks each grid
 #' @noRd
 memory.passes <- 3L
+
+#' Bytes of the grid kernels' values
+#'
+#' `kernel.bytes` holds the bytes of one value of each kind the grid kernels keep per within-sample cell pair (or per cell, for
+#' scores): double (an entry of F in the exact kernels' blocks, or a cell score), key (a ranking key), id (a bucket id) and tile (memory
+#' mode's tiles of Λ: 6 bytes per entry of each block's upper triangle, so 3 per cell pair)
+#' @noRd
+kernel.bytes <- c(double=8, key=6, id=2, tile=3)
 
 #' Find the memory a run may use
 #'
@@ -129,16 +137,18 @@ check_cell_pairs <- function(sizes){
 #'
 #' `kernel_memory` returns the bytes the grid kernels need, exact and in memory mode
 #'
-#' This function takes the number of within-sample cell pairs and returns the peak of each kernel: exact, 16 bytes per pair (blocks 8,
-#' keys 6, bucket ids 2); memory mode, the tiles' 3 bytes per pair plus scoring's keys for a third of the pairs (3 passes) plus an
-#' eighth as slack, at most 2^26 keys more, 6 bytes each. Each is raised by 10% and 1 GiB for the run's other objects, so no run needs
-#' less than about 1.08 GB; the estimates lie above the peaks measured from 1,000 to 100,000 cells.
+#' This function takes the number of within-sample cell pairs and returns the peak of each kernel (kernel.bytes): exact, 16 bytes per
+#' pair (blocks 8, keys 6, bucket ids 2); memory mode, the tiles' 3 bytes per pair plus scoring's keys for a third of the pairs (3
+#' passes) plus an eighth as slack, at most 2^26 keys more, 6 bytes each. Each is raised by 10% and 1 GiB for the run's other objects,
+#' so no run needs less than about 1.08 GB; the estimates lie above the peaks measured from 1,000 to 100,000 cells.
 #' @param K A number of within-sample cell pairs (the sum of squared sample sizes)
 #' @returns A named numeric vector of bytes: exact and memory
 #' @noRd
 kernel_memory <- function(K){
   kc <- kernel_constants_cpp()
-  per.pair <- c(16, 3 + 6 * (K / memory.passes + min(K / (kc$pass.slack.div * memory.passes), kc$pass.slack.max)) / K)
+  b <- kernel.bytes
+  keys <- K / memory.passes + min(K / (kc$pass.slack.div * memory.passes), kc$pass.slack.max)
+  per.pair <- c(b[["double"]] + b[["key"]] + b[["id"]], b[["tile"]] + b[["key"]] * keys / K)
 
   return(stats::setNames(1.1 * per.pair * K + 2^30, c("exact", "memory")))
 }
@@ -147,15 +157,17 @@ kernel_memory <- function(K){
 #'
 #' `kernel_type` returns "exact" when the exact kernels fit in memory, else "memory" (memory mode) when it fits, else stops
 #'
-#' This function takes the within-sample cell pairs, the memory.gb argument and whether the influence matrix is factored (memory mode
-#' reads the factors) and returns the kernel type, or stops with the estimates and what to do.
-#' @param K A number of within-sample cell pairs
+#' This function takes the estimates of kernel_memory, the memory.gb argument and whether the influence matrix is factored (memory
+#' mode reads the factors) and returns the kernel type, or stops with the estimates and what to do. When the matrix is not factored,
+#' the message says how to get one: in HyperCom by its infmat.method argument, else by generate_infMat's method.
+#' @param need A named numeric vector of bytes from kernel_memory
 #' @param memory.gb A number of gigabytes, Inf for no limit, or NULL for the computer's memory
 #' @param factored A boolean of whether the influence matrix is a hypercom_influence
+#' @param method.arg A string naming the influence method argument of the caller, "infmat.method" (HyperCom), or NULL for
+#' generate_infMat's method
 #' @returns A string, "exact" or "memory"
 #' @noRd
-kernel_type <- function(K, memory.gb=NULL, factored=TRUE){
-  need <- kernel_memory(K)
+kernel_type <- function(need, memory.gb=NULL, factored=TRUE, method.arg=NULL){
   budget <- memory_budget(memory.gb)
   if(need[["exact"]] <= budget){
     return("exact")
@@ -170,8 +182,9 @@ kernel_type <- function(K, memory.gb=NULL, factored=TRUE){
   }
   stop("scoring needs about ", format_gb(need[["exact"]], digits), " of memory", if(factored) paste0(" (", format_gb(need[["memory"]], digits),
        " in memory mode)"), " but ", format_gb(budget, digits), " is available",
-       if(!factored) paste0(": memory mode needs an influence matrix factored by method \"woodbury\" (data with no more cells than ",
-                            "interactions of two or more genes get a full matrix)"),
+       if(!factored) paste0(": memory mode needs an influence matrix kept as its factors, made by ",
+                            if(is.null(method.arg)) "generate_infMat(method=\"woodbury\")" else paste0(method.arg, "=\"woodbury\""),
+                            " (data with no more cells than interactions of two or more genes get a full matrix)"),
        "; give more with the memory.gb argument, or split the cells into more samples (this changes the results: cells are ",
        "compared only within their sample)")
 }
@@ -191,10 +204,10 @@ kernel_type <- function(K, memory.gb=NULL, factored=TRUE){
 #' @returns An environment with type ("exact" or "memory"), need (bytes) and lambda (the tiles, NULL until made)
 #' @noRd
 choose_kernel <- function(infMat, metadata, memory.gb=NULL, verbose=FALSE){
-  K <- cell_pairs(table(metadata$sample[metadata$sample != "gene"]))
+  K <- cell_pairs(table(metadata$sample[cell_rows(metadata)]))
   need <- kernel_memory(K)
   kernel <- new.env(parent=emptyenv())
-  kernel$type <- kernel_type(K, memory.gb, inherits(infMat, "hypercom_influence"))
+  kernel$type <- kernel_type(need, memory.gb, inherits(infMat, "hypercom_influence"))
   kernel$need <- need[[kernel$type]]
   kernel$lambda <- NULL
   if(kernel$type == "memory"){

@@ -1,11 +1,20 @@
-// r_core.h: R's side of the shared C++ core (src/core, vendored from hypercom-core): the interrupt check the core's threads ask, and
-// the core's errors turned into R's
+// r_core.h: R's side of the shared C++ core (src/core, vendored from hypercom-core): the interrupt check the core's threads ask, the
+// core's errors turned into R's, and R's vectors as the grid kernels' arguments
 #ifndef HYPERCOM_R_CORE_H
 #define HYPERCOM_R_CORE_H
 
 #include <Rcpp.h>
 #include <exception>
+#include "core/grid_args.h"
 #include "core/threads.h"
+
+// What both grid kernels read (core/grid_args.h): A = F[cell, ligand genes], B = F[receptor genes, cell], the sample of each cell, and
+// each grid's column of A and row of B
+inline hc::GridArgs grid_args(const Rcpp::NumericMatrix &A, const Rcpp::NumericMatrix &B, const Rcpp::IntegerVector &sample,
+                              const Rcpp::IntegerVector &lig, const Rcpp::IntegerVector &rec){
+  return {REAL(A), (size_t) A.nrow(), (size_t) A.ncol(), REAL(B), (size_t) B.nrow(), (size_t) B.ncol(), INTEGER(sample),
+          (size_t) sample.size(), INTEGER(lig), INTEGER(rec), (size_t) lig.size(), (size_t) rec.size()};
+}
 
 // Whether the user has interrupted R; main thread only. R_CheckUserInterrupt longjmps on an interrupt, so Rcpp runs it inside
 // R_ToplevelExec, which turns the jump into an exception here

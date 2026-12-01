@@ -11,11 +11,12 @@
 #' `res$priority[["1"]]` or `score_hypercom(res$infMat, res$metadata, ligand="Thbs1", receptors="Sdc4")`. Ranking the pairs
 #' (`prioritize_lr`) takes most of the time; `prioritize=FALSE` skips it, for scoring chosen pairs with `score_hypercom` only.
 #'
-#' The input is checked first. Before the first file is written, the run stops when a cell that expresses a ligand or receptor gene
-#' has a missing sample or group (or one named "gene"), and when the scoring cannot fit in memory (see memory.gb); it also stops when
-#' no interaction of lrdb has all its genes expressed (e.g. lrdb of another species). Cells of counts that are not row names of
-#' metadata are left out, with a warning, and so are cells and genes not connected to the rest of the hypergraph (see
-#' `generate_hyperedges`). Priority files of other weights already in outdir are kept, with a warning.
+#' The input is checked first. Before the first file is written, the run stops when no interaction of lrdb has all its genes expressed
+#' (e.g. lrdb of another species); when a cell that expresses a ligand or receptor gene has a missing sample or group (or one named
+#' "gene"); when the scoring cannot fit in memory (see memory.gb; not with `prioritize=FALSE`); when cells share a name or are named
+#' like a gene; and when a sample has a single such cell. Cells of counts that are not row names of metadata are left out, with a
+#' warning, and so are cells and genes not connected to the rest of the hypergraph (see `generate_hyperedges`). Priority files already
+#' in outdir that the run does not write (other weights, or any with `prioritize=FALSE`) are kept, with a warning.
 #'
 #' Time and memory grow with the square of the number of cells per sample (see the Memory section of `prioritize_lr`). If a run
 #' stops while pairs are scored, run the same call again: it repeats the earlier steps (seconds) and continues the scoring from the
@@ -76,9 +77,14 @@ HyperCom <- function(lrdb, counts, metadata=NULL, sample=NULL, group=NULL, keep=
   check_memory(memory.gb)
   check_outdir(outdir)
   check_restart(r)
-  infmat.method <- match_method(infmat.method)
+  infmat.method <- match_method(infmat.method, "infmat.method")
   threads <- get_threads(threads)
-  counts <- read_counts(counts, lrdb_genes(lrdb))
+  if(prioritize && significance){
+    check_seed(seed)
+  }
+  genes <- lrdb_genes(lrdb)
+  ensembl <- looks_ensembl(rownames(counts))
+  counts <- read_counts(counts, genes)
   if(is.null(metadata)){
     if(is.null(colnames(counts)) || anyDuplicated(colnames(counts))){
       stop("counts needs distinct cell names as column names")
@@ -92,24 +98,20 @@ HyperCom <- function(lrdb, counts, metadata=NULL, sample=NULL, group=NULL, keep=
     }
     stop("no cell of counts is a row name of metadata: the row names of metadata must be the cell names of the counts")
   }
-  if(prioritize && !is.null(outdir)){
-    stale <- setdiff(list.files(file.path(outdir, "6.priority"), pattern="^priority\\..*\\.csv$"), priority_filename(weights))
-    if(length(stale) > 0){
-      warning("outdir already holds priorities of other weights, which are kept: ", paste(stale, collapse=", "))
-    }
-  }
+  warn_stale(outdir, weights, prioritize)
   if(!all(in.metadata)){
     warning(sum(!in.metadata), " cells of counts are not in metadata and are left out")
     counts <- counts[, in.metadata, drop=FALSE]
   }
 
-  counts <- filter_counts(counts, lrdb, outfile=NULL)
-  lrs <- generate_lrs_table(counts, lrdb, outfile=NULL)
+  counts <- lr_counts(counts, genes)
+  lrs <- lrs_table(counts, lrdb)
   if(nrow(lrs) == 0){
     stop("no interaction of lrdb has all its genes expressed in counts (", ncol(counts), " of its genes are): check that lrdb is of the ",
-         "species of counts (cellchat.mm.lrdb mouse, cellchat.hs.lrdb human) and that counts is gene x cell")
+         "species of counts (", species_hint(), ") and that counts is gene x cell",
+         if(ensembl) "; the row names of counts look like Ensembl IDs: give gene symbols as row names")
   }
-  check_run_cells(counts, metadata, sample, group, memory.gb, infmat.method, interaction_edges(lrs))
+  check_run_cells(counts, metadata, sample, group, memory.gb, infmat.method, lrs, prioritize)
   if(!is.null(outdir)){
     dir.create(outdir, showWarnings=FALSE, recursive=TRUE)
     saveRDS(counts, step_file(outdir, "0.counts.rds"))
@@ -117,7 +119,10 @@ HyperCom <- function(lrdb, counts, metadata=NULL, sample=NULL, group=NULL, keep=
   if(verbose){
     message(ncol(counts), " ligand and receptor genes expressed; ", nrow(lrs), " interactions of lrdb have all their genes expressed")
   }
-  hyperedges <- generate_hyperedges(counts, lrs, outfile=step_file(outdir, "2.hyperedges.csv"))
+  hyperedges <- hyperedge_table(counts, lrs)
+  if(!is.null(outdir)){
+    utils::write.csv(hyperedges, step_file(outdir, "2.hyperedges.csv"), row.names=FALSE)
+  }
   adj <- generate_adjacency_matrix(hyperedges, outfile=step_file(outdir, "3.adj.rds"))
   lrs <- lrs[lrs_in_graph(lrs, rownames(adj)), , drop=FALSE]
   if(!is.null(outdir)){
@@ -125,16 +130,21 @@ HyperCom <- function(lrdb, counts, metadata=NULL, sample=NULL, group=NULL, keep=
   }
   cells <- sum(rownames(adj) %in% rownames(counts))
   rm(counts, hyperedges)
-  infMat <- generate_infMat(adj, r=r, method=infmat.method, threads=threads, outfile=step_file(outdir, "4.infMat.rds"))
+  infMat <- influence_matrix(adj, r, infmat.method, NULL, threads, step_file(outdir, "4.infMat.rds"), arg="infmat.method")
   if(verbose){
-    message("Hypergraph of ", cells, " cells and ", nrow(adj) - cells, " genes; influence matrix made (method \"", infmat.method, "\")")
+    used <- if(infmat.method == "woodbury" && is.matrix(infMat)) "chol" else infmat.method
+    message("Hypergraph of ", cells, " cells and ", nrow(adj) - cells, " genes; influence matrix made (method \"", used, "\"",
+            if(used != infmat.method) paste0(": the full matrix, as \"woodbury\" saves no memory on data with no more cells than ",
+                                             "interactions"), ")")
   }
-  metadata <- generate_metadata(infMat, metadata, sample, group, keep, outfile=step_file(outdir, "5.metadata.csv"))
+  metadata <- metadata_table(infMat, metadata, sample, group, keep, check.labels=FALSE)
+  if(!is.null(outdir)){
+    utils::write.csv(metadata, step_file(outdir, "5.metadata.csv"), row.names=FALSE)
+  }
   priority <- NULL
   if(prioritize){
-    priority <- prioritize_lr(lrs, adj, infMat, metadata, weights=weights, significance=significance, seed=seed,
-                              exact.priority=exact.priority, threads=threads, memory.gb=memory.gb, resume=resume, verbose=verbose,
-                              outdir=step_file(outdir, "6.priority"))
+    priority <- rank_pairs(lrs, adj, infMat, metadata, weights, significance, seed, exact.priority, threads, memory.gb, resume, verbose,
+                           step_file(outdir, "6.priority"))
   }
   if(verbose){
     message("Done", if(!prioritize) " (pairs not ranked: prioritize=FALSE)", if(!is.null(outdir)) paste0(": results in ", outdir))
@@ -186,30 +196,78 @@ interaction_edges <- function(lrs){
 
 #' Check the cells of a run before it starts
 #'
-#' `check_run_cells` stops early on cell labels and memory that would stop the run only after its influence matrix
+#' `check_run_cells` stops early, before any file is written, on cells that would stop the run only after its influence matrix
 #'
 #' This function takes the filtered counts, the metadata and its sample and group columns, the memory.gb argument, the influence
-#' method and the number of interactions (method "woodbury" factors the matrix unless the data have no more cells than interactions), and stops when a cell that expresses a ligand or receptor gene has a missing sample or group or
-#' one named "gene" (check_labels), or when the grid kernels of these cells cannot fit in memory (kernel_type).
+#' method, the interactions with all genes expressed and whether the pairs are ranked. It stops, in this order, when a cell that
+#' expresses a ligand or receptor gene has a missing sample or group or one named "gene" (check_labels); when the grid kernels of
+#' these cells cannot fit in memory (kernel_type; only when the pairs are ranked; "woodbury" keeps the factors unless the data have no
+#' more cells than interactions, woodbury_factored); when cells share a name or are named like a gene (check_cell_names); and when a
+#' sample has a single such cell (check_sample_sizes).
 #' @param counts A matrix with row names being cells and column names being genes, from filter_counts
 #' @param metadata A data frame containing cell metadata with row names being cells
 #' @param sample A string that is the column name for sample in the provided metadata, or NULL
 #' @param group A string that is the column name for group in the provided metadata, or NULL
 #' @param memory.gb A number of gigabytes, Inf for no limit, or NULL for the computer's memory
 #' @param infmat.method A string naming the method of generate_infMat
-#' @param interactions An integer number of interactions with all genes expressed and at least two distinct genes
+#' @param lrs A data frame of the interactions of lrdb with all genes expressed, from generate_lrs_table
+#' @param prioritize A boolean of whether the pairs are ranked
 #' @returns NULL, invisibly
 #' @noRd
-check_run_cells <- function(counts, metadata, sample, group, memory.gb, infmat.method, interactions){
+check_run_cells <- function(counts, metadata, sample, group, memory.gb, infmat.method, lrs, prioritize=TRUE){
   cells <- rownames(counts)[Matrix::rowSums(counts > 0, na.rm=TRUE) > 0]
-  factored <- infmat.method == "woodbury" && interactions < length(cells)
   rows <- match(cells, rownames(metadata))
   sample.vals <- label_values(metadata, sample, "all")[rows]
   group.vals <- label_values(metadata, group, "none")[rows]
   check_labels(sample.vals, group.vals)
-  kernel_type(cell_pairs(table(sample.vals)), memory.gb, factored)
+  if(prioritize){
+    genes <- ncol(counts)
+    factored <- infmat.method == "woodbury" && woodbury_factored(interaction_edges(lrs) + genes, length(cells) + genes)
+    kernel_type(kernel_memory(cell_pairs(table(sample.vals))), memory.gb, factored, "infmat.method")
+  }
+  check_cell_names(rownames(counts), c(colnames(counts), lrdb_genes(lrs)))
+  check_sample_sizes(sample.vals)
 
   return(invisible(NULL))
+}
+
+#' Warn about priority files of an earlier run
+#'
+#' `warn_stale` warns when outdir holds priority files this run does not write, which are kept
+#'
+#' This function takes the outdir argument, the weights and prioritize and warns, naming them, about the priority files in
+#' `<outdir>/6.priority` of other weights, or of any weight when the pairs are not ranked (prioritize=FALSE).
+#' @param outdir A string naming the output directory, or NULL
+#' @param weights A vector of weights
+#' @param prioritize A boolean of whether the pairs are ranked
+#' @returns NULL, invisibly
+#' @noRd
+warn_stale <- function(outdir, weights, prioritize){
+  if(is.null(outdir)){
+    return(invisible(NULL))
+  }
+  stale <- list.files(file.path(outdir, "6.priority"), pattern="^priority\\..*\\.csv$")
+  if(prioritize){
+    stale <- setdiff(stale, priority_filename(weights))
+  }
+  if(length(stale) > 0){
+    warning("outdir already holds priorities ", if(prioritize) "of other weights" else "of an earlier run (prioritize=FALSE writes none)",
+            ", which are kept: ", paste(stale, collapse=", "))
+  }
+
+  return(invisible(NULL))
+}
+
+#' Tell whether gene names look like Ensembl IDs
+#'
+#' `looks_ensembl` returns whether most of the first 1,000 names are Ensembl gene IDs (e.g. ENSG00000105329, ENSMUSG00000002603)
+#' @param genes A vector of strings, or NULL
+#' @returns A boolean
+#' @noRd
+looks_ensembl <- function(genes){
+  genes <- utils::head(as.character(genes), 1000)
+
+  return(length(genes) > 0 && mean(grepl("^ENS[A-Z]*G[0-9]{6,}", genes)) > 0.5)
 }
 
 #' Get the counts matrix of a Seurat assay layer
@@ -218,7 +276,8 @@ check_run_cells <- function(counts, metadata, sample, group, memory.gb, infmat.m
 #'
 #' This function takes a Seurat object and returns one layer of one assay, joining split layers of v5 assays. Assays of other classes
 #' (v3 assays, SeuratObject 4 and 5) are read from the slot of that name, as GetAssayData does in SeuratObject 5 (in SeuratObject 4
-#' GetAssayData has no layer argument and returns the data slot).
+#' GetAssayData has no layer argument and returns the data slot). A layer of a v5 assay is found by its exact name, or by the names of
+#' its split layers (e.g. counts.1, counts.2 for counts), never by a name that only contains it (scale.data for data).
 #' @param seurat A seurat object
 #' @param assay A string naming the assay to get data from
 #' @param layer A string naming the layer to get data from
@@ -227,6 +286,12 @@ check_run_cells <- function(counts, metadata, sample, group, memory.gb, infmat.m
 get_seurat_layer <- function(seurat, assay="RNA", layer="counts"){
   if(!requireNamespace("SeuratObject", quietly=TRUE)){
     stop("reading a Seurat object needs the SeuratObject package")
+  }
+  if(!methods::is(seurat, "Seurat")){
+    stop("seurat must be a Seurat object; for a counts matrix use HyperCom(), for a SingleCellExperiment HyperCom_sce()")
+  }
+  if(!(is.character(assay) && length(assay) == 1 && assay %in% SeuratObject::Assays(seurat))){
+    stop("no assay \"", paste(assay, collapse=", "), "\" in seurat; available: ", paste(SeuratObject::Assays(seurat), collapse=", "))
   }
   a <- seurat[[assay]]
 
@@ -241,9 +306,10 @@ get_seurat_layer <- function(seurat, assay="RNA", layer="counts"){
     return(m)
   }
 
-  lyrs <- suppressWarnings(SeuratObject::Layers(a, search=layer))
+  all.lyrs <- SeuratObject::Layers(a)
+  lyrs <- if(layer %in% all.lyrs) layer else all.lyrs[startsWith(all.lyrs, paste0(layer, "."))]
   if(!length(lyrs)){
-    stop("no layer matching \"", layer, "\" in assay \"", assay, "\"; available: ", paste(SeuratObject::Layers(a), collapse=", "))
+    stop("no layer \"", layer, "\" in assay \"", assay, "\"; available: ", paste(all.lyrs, collapse=", "))
   }
   if(length(lyrs) == 1){
     return(SeuratObject::LayerData(a, layer=lyrs))
@@ -281,6 +347,10 @@ get_seurat_layer <- function(seurat, assay="RNA", layer="counts"){
 #' @export
 HyperCom_seurat <- function(seurat, lrdb, sample=NULL, assay="RNA", layer="counts", group=NULL, keep=NULL, ...){
   counts <- get_seurat_layer(seurat, assay, layer)
+  if(!any(rownames(counts) %in% lrdb_genes(clean_lrdb(lrdb)))){
+    stop("no feature of assay \"", assay, "\" is a gene of lrdb: the features must be gene symbols of the species of lrdb (",
+         species_hint(), ")", if(looks_ensembl(rownames(counts))) ", not Ensembl IDs: rename the features to gene symbols")
+  }
   metadata <- seurat[[]]
 
   res <- HyperCom(lrdb, counts, metadata, sample=sample, group=group, keep=keep, ...)
@@ -315,8 +385,8 @@ get_sce_assay <- function(sce, lrdb, assay="counts"){
   }
   genes <- lrdb_genes(lrdb)
   if(!any(rownames(sce) %in% genes)){
-    stop("no row name of sce is a gene of lrdb: the row names must be gene symbols of the species of lrdb (cellchat.mm.lrdb mouse, ",
-         "cellchat.hs.lrdb human). With Ensembl IDs as row names and symbols in rowData: rownames(sce) <- rowData(sce)$Symbol")
+    stop("no row name of sce is a gene of lrdb: the row names must be gene symbols of the species of lrdb (", species_hint(), "). With ",
+         "Ensembl IDs as row names and symbols in rowData: rownames(sce) <- rowData(sce)$Symbol")
   }
   counts <- read_counts(SummarizedExperiment::assay(sce, assay, withDimnames=TRUE), genes)
 

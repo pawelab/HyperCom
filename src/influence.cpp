@@ -67,7 +67,7 @@ template <class Fn> void upper_tiles(size_t N, bool diagonal, Fn fn){
   }
 }
 
-// order of a square adjacency given as a base matrix, dgCMatrix or dsCMatrix, with R's solve() messages
+// order of a square adjacency given as a base matrix, dgCMatrix or dsCMatrix
 int adjacency_order(SEXP adj){
   const bool dense = Rf_isMatrix(adj);
   if(!dense && !Rf_inherits(adj, "dgCMatrix") && !Rf_inherits(adj, "dsCMatrix")){
@@ -76,13 +76,13 @@ int adjacency_order(SEXP adj){
   int n = 0;
   if(dense){
     n = Rf_nrows(adj);
-    if(Rf_ncols(adj) != n) Rcpp::stop("'a' (%d x %d) must be square", n, Rf_ncols(adj));
+    if(Rf_ncols(adj) != n) Rcpp::stop("adj must be a square node x node matrix, not %d x %d", n, Rf_ncols(adj));
   } else {
     const Rcpp::IntegerVector dim = Rf_getAttrib(adj, Rf_install("Dim"));  // the Matrix slot, not R's dim (R_DimSymbol)
     n = dim[0];
-    if(dim[1] != n) Rcpp::stop("'a' (%d x %d) must be square", n, dim[1]);
+    if(dim[1] != n) Rcpp::stop("adj must be a square node x node matrix, not %d x %d", n, dim[1]);
   }
-  if(n == 0) Rcpp::stop("'a' is 0-diml");
+  if(n == 0) Rcpp::stop("adj has no nodes");
 
   return n;
 }
@@ -120,7 +120,7 @@ Rcpp::NumericMatrix dense_adjacency(SEXP adj, int n, bool mirror){
 
 }
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::NumericMatrix solve_influence_cpp(SEXP adj, Rcpp::NumericVector rs, double r){
   int n = adjacency_order(adj);
   if(rs.size() != n) Rcpp::stop("influence matrix: one row sum per row");
@@ -158,8 +158,9 @@ Rcpp::NumericMatrix solve_influence_cpp(SEXP adj, Rcpp::NumericVector rs, double
   return X;
 }
 
-// [[Rcpp::export]]
-Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, double r){
+// arg: the name of the method argument in messages ("method", or "infmat.method" through HyperCom)
+// [[Rcpp::export(rng = false)]]
+Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, double r, std::string arg = "method"){
   const bool sym = Rf_inherits(adj, "dsCMatrix");
   int n = adjacency_order(adj);
   if(rs.size() != n) Rcpp::stop("influence matrix: one row sum per row");
@@ -169,7 +170,7 @@ Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, d
   double *m = REAL(S);
   if(!sym){
     upper_tiles(N, false, [&](size_t i, size_t j){
-      if(!(m[i + j * N] == m[j + i * N])) Rcpp::stop("method \"chol\" needs a symmetric adjacency matrix (use method=\"lu\")");
+      if(!(m[i + j * N] == m[j + i * N])) Rcpp::stop("%s=\"chol\" needs a symmetric adjacency matrix: use %s=\"lu\"", arg, arg);
     });
   }
 
@@ -192,7 +193,7 @@ Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, d
   const double anorm = F77_CALL(dlansy)(&one, &uplo, &n, m, &n, work.data() FCONE FCONE);
   F77_CALL(dpotrf)(&uplo, &n, m, &n, &info FCONE);
   if(info < 0) Rcpp::stop("argument %d of Lapack routine %s had invalid value", -info, "dpotrf");
-  if(info > 0) Rcpp::stop("the leading minor of order %d is not positive: the system is not positive definite (use method=\"lu\")", info);
+  if(info > 0) Rcpp::stop("the leading minor of order %d is not positive: the system is not positive definite; use %s=\"lu\"", info, arg);
   double rcond = 0;
   F77_CALL(dpocon)(&uplo, &n, m, &n, &anorm, &rcond, work.data(), iwork.data(), &info FCONE);
   check_rcond(rcond);
@@ -227,9 +228,9 @@ std::vector<std::vector<int>> checked_blocks(const hc::Incidence &h, const Rcpp:
 
 }  // namespace
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::List influence_factors_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi, Rcpp::NumericVector hx, int n, Rcpp::NumericVector rs,
-                                 double r, int threads){
+                                 double r, int threads, std::string arg = "method"){
   const hc::Incidence h = node_incidence(hp, hi, hx, n);
   const size_t N = h.N, E = h.E;
 
@@ -242,7 +243,7 @@ Rcpp::List influence_factors_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi,
   try{
     C.assign(E * E, 0.0);
   } catch(std::bad_alloc &){
-    Rcpp::stop("method \"woodbury\": not enough memory for the %d x %d hyperedge matrix", (int) E, (int) E);
+    Rcpp::stop("%s=\"woodbury\": not enough memory for the %d x %d hyperedge matrix; use %s=\"chol\"", arg, (int) E, (int) E, arg);
   }
   double *cm = C.data();
   r_call([&]{ hc::woodbury_c(h, INTEGER(hp), INTEGER(hi), REAL(hx), delta.data(), r, threads, cm, r_interrupted); });
@@ -252,7 +253,7 @@ Rcpp::List influence_factors_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi,
   std::vector<int> iwork(E);
   const double anorm = F77_CALL(dlansy)(&one, &uplo, &ne, cm, &ne, work.data() FCONE FCONE);
   F77_CALL(dpotrf)(&uplo, &ne, cm, &ne, &info FCONE);
-  if(info != 0) Rcpp::stop("method \"woodbury\": the hyperedge matrix is not positive definite (Lapack dpotrf info %d; use method=\"lu\")", info);
+  if(info != 0) Rcpp::stop("%s=\"woodbury\": the hyperedge matrix is not positive definite (Lapack dpotrf info %d); use %s=\"lu\"", arg, info, arg);
   double rcond = 0;
   F77_CALL(dpocon)(&uplo, &ne, cm, &ne, &anorm, &rcond, work.data(), iwork.data(), &info FCONE);
   check_rcond(rcond);
@@ -270,7 +271,7 @@ Rcpp::List influence_factors_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi,
   return Rcpp::List::create(Rcpp::Named("Z") = Z, Rcpp::Named("delta") = delta_out);
 }
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::NumericMatrix influence_block_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi, Rcpp::NumericVector hx, int n, Rcpp::NumericVector rs,
                                         Rcpp::NumericVector delta, Rcpp::NumericMatrix Z, double r, Rcpp::IntegerVector rows,
                                         Rcpp::IntegerVector cols, int threads){
@@ -291,7 +292,7 @@ Rcpp::NumericMatrix influence_block_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVec
   return F;
 }
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::NumericVector influence_blocks_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi, Rcpp::NumericVector hx, int n, Rcpp::NumericVector rs,
                                          Rcpp::NumericVector delta, Rcpp::NumericMatrix Z, double r, Rcpp::IntegerVector cell,
                                          Rcpp::IntegerVector sample, int threads){
@@ -307,7 +308,7 @@ Rcpp::NumericVector influence_blocks_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVe
 }
 
 // influence_blocks_cpp for a dense influence matrix F: the blocks copied from it, without a temporary
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::NumericVector dense_blocks_cpp(Rcpp::NumericMatrix F, Rcpp::IntegerVector cell, Rcpp::IntegerVector sample){
   const size_t N = F.nrow();
   if((size_t) F.ncol() != N) Rcpp::stop("dense blocks: the influence matrix must be square");
@@ -323,7 +324,7 @@ Rcpp::NumericVector dense_blocks_cpp(Rcpp::NumericMatrix F, Rcpp::IntegerVector 
 
 // Memory mode: Λ of the within-sample blocks straight from the factors, no F block held (core/influence.h influence_lambda): bytes
 // (6-byte offsets in tiles of core/f2.h), each block's int64 base (its bits in a double) and byte offset toff
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::List influence_lambda_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi, Rcpp::NumericVector hx, int n, Rcpp::NumericVector rs,
                                 Rcpp::NumericVector delta, Rcpp::NumericMatrix Z, double r, Rcpp::IntegerVector cell,
                                 Rcpp::IntegerVector sample, int p, int threads){

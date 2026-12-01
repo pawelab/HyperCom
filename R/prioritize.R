@@ -11,7 +11,7 @@
 #' @noRd
 generate_background_lrs <- function(lrs, metadata, count=1000){
   background <- data.frame(interaction_name=rep("background", count), check.names=FALSE)
-  nodes <- metadata$cell[metadata$sample == "gene"]
+  nodes <- metadata$cell[!cell_rows(metadata)]
   for(i in seq_len(ncol(lrs))[-1]){
     background[[i]] <- sample(nodes, count, replace=TRUE)
   }
@@ -229,6 +229,9 @@ prioritize_lr <- function(lrs, adj, infMat, metadata, weights=1, significance=FA
   check_flag(verbose, "verbose")
   check_memory(memory.gb)
   check_outdir(outdir)
+  if(significance){
+    check_seed(seed)
+  }
   check_metadata(metadata, significance)
   lrs <- clean_lrdb(lrs, "lrs", empty.ok=TRUE)
   in.graph <- lrs_in_graph(lrs, rownames(infMat))
@@ -240,6 +243,20 @@ prioritize_lr <- function(lrs, adj, infMat, metadata, weights=1, significance=FA
             "and are left out")
     lrs <- lrs[in.graph, , drop=FALSE]
   }
+
+  return(rank_pairs(lrs, adj, infMat, metadata, weights, significance, seed, exact.priority, threads, memory.gb, resume, verbose,
+                    outdir))
+}
+
+#' Rank checked ligand-receptor pairs
+#'
+#' `rank_pairs` is prioritize_lr on checked arguments, a clean lrs whose genes are all nodes of infMat, and metadata from
+#' generate_metadata, as HyperCom has them
+#' @inheritParams prioritize_lr
+#' @returns A list of data frames named by weight, as prioritize_lr
+#' @noRd
+rank_pairs <- function(lrs, adj, infMat, metadata, weights=1, significance=FALSE, seed=NULL, exact.priority=FALSE, threads=NULL,
+                       memory.gb=NULL, resume=TRUE, verbose=TRUE, outdir=NULL){
   kernel <- choose_kernel(infMat, metadata, memory.gb, verbose)
   cached <- NULL
   if(resume && !is.null(outdir)){

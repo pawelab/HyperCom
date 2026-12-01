@@ -15,7 +15,6 @@ Rcpp::List adjacency_cpp(Rcpp::IntegerVector node, Rcpp::IntegerVector edge, int
 RcppExport SEXP _HyperCom_adjacency_cpp(SEXP nodeSEXP, SEXP edgeSEXP, SEXP n_nodesSEXP, SEXP n_edgesSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type node(nodeSEXP);
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type edge(edgeSEXP);
     Rcpp::traits::input_parameter< int >::type n_nodes(n_nodesSEXP);
@@ -29,7 +28,6 @@ Rcpp::NumericMatrix solve_influence_cpp(SEXP adj, Rcpp::NumericVector rs, double
 RcppExport SEXP _HyperCom_solve_influence_cpp(SEXP adjSEXP, SEXP rsSEXP, SEXP rSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< SEXP >::type adj(adjSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type rs(rsSEXP);
     Rcpp::traits::input_parameter< double >::type r(rSEXP);
@@ -38,24 +36,23 @@ BEGIN_RCPP
 END_RCPP
 }
 // solve_influence_chol_cpp
-Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, double r);
-RcppExport SEXP _HyperCom_solve_influence_chol_cpp(SEXP adjSEXP, SEXP rsSEXP, SEXP rSEXP) {
+Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, double r, std::string arg);
+RcppExport SEXP _HyperCom_solve_influence_chol_cpp(SEXP adjSEXP, SEXP rsSEXP, SEXP rSEXP, SEXP argSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< SEXP >::type adj(adjSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type rs(rsSEXP);
     Rcpp::traits::input_parameter< double >::type r(rSEXP);
-    rcpp_result_gen = Rcpp::wrap(solve_influence_chol_cpp(adj, rs, r));
+    Rcpp::traits::input_parameter< std::string >::type arg(argSEXP);
+    rcpp_result_gen = Rcpp::wrap(solve_influence_chol_cpp(adj, rs, r, arg));
     return rcpp_result_gen;
 END_RCPP
 }
 // influence_factors_cpp
-Rcpp::List influence_factors_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi, Rcpp::NumericVector hx, int n, Rcpp::NumericVector rs, double r, int threads);
-RcppExport SEXP _HyperCom_influence_factors_cpp(SEXP hpSEXP, SEXP hiSEXP, SEXP hxSEXP, SEXP nSEXP, SEXP rsSEXP, SEXP rSEXP, SEXP threadsSEXP) {
+Rcpp::List influence_factors_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi, Rcpp::NumericVector hx, int n, Rcpp::NumericVector rs, double r, int threads, std::string arg);
+RcppExport SEXP _HyperCom_influence_factors_cpp(SEXP hpSEXP, SEXP hiSEXP, SEXP hxSEXP, SEXP nSEXP, SEXP rsSEXP, SEXP rSEXP, SEXP threadsSEXP, SEXP argSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type hp(hpSEXP);
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type hi(hiSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type hx(hxSEXP);
@@ -63,7 +60,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type rs(rsSEXP);
     Rcpp::traits::input_parameter< double >::type r(rSEXP);
     Rcpp::traits::input_parameter< int >::type threads(threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(influence_factors_cpp(hp, hi, hx, n, rs, r, threads));
+    Rcpp::traits::input_parameter< std::string >::type arg(argSEXP);
+    rcpp_result_gen = Rcpp::wrap(influence_factors_cpp(hp, hi, hx, n, rs, r, threads, arg));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -72,7 +70,6 @@ Rcpp::NumericMatrix influence_block_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVec
 RcppExport SEXP _HyperCom_influence_block_cpp(SEXP hpSEXP, SEXP hiSEXP, SEXP hxSEXP, SEXP nSEXP, SEXP rsSEXP, SEXP deltaSEXP, SEXP ZSEXP, SEXP rSEXP, SEXP rowsSEXP, SEXP colsSEXP, SEXP threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type hp(hpSEXP);
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type hi(hiSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type hx(hxSEXP);
@@ -93,7 +90,6 @@ Rcpp::NumericVector influence_blocks_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVe
 RcppExport SEXP _HyperCom_influence_blocks_cpp(SEXP hpSEXP, SEXP hiSEXP, SEXP hxSEXP, SEXP nSEXP, SEXP rsSEXP, SEXP deltaSEXP, SEXP ZSEXP, SEXP rSEXP, SEXP cellSEXP, SEXP sampleSEXP, SEXP threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type hp(hpSEXP);
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type hi(hiSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type hx(hxSEXP);
@@ -114,7 +110,6 @@ Rcpp::NumericVector dense_blocks_cpp(Rcpp::NumericMatrix F, Rcpp::IntegerVector 
 RcppExport SEXP _HyperCom_dense_blocks_cpp(SEXP FSEXP, SEXP cellSEXP, SEXP sampleSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type F(FSEXP);
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type cell(cellSEXP);
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type sample(sampleSEXP);
@@ -127,7 +122,6 @@ Rcpp::List influence_lambda_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi, 
 RcppExport SEXP _HyperCom_influence_lambda_cpp(SEXP hpSEXP, SEXP hiSEXP, SEXP hxSEXP, SEXP nSEXP, SEXP rsSEXP, SEXP deltaSEXP, SEXP ZSEXP, SEXP rSEXP, SEXP cellSEXP, SEXP sampleSEXP, SEXP pSEXP, SEXP threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type hp(hpSEXP);
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type hi(hiSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type hx(hxSEXP);
@@ -149,17 +143,15 @@ double physical_memory_cpp();
 RcppExport SEXP _HyperCom_physical_memory_cpp() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     rcpp_result_gen = Rcpp::wrap(physical_memory_cpp());
     return rcpp_result_gen;
 END_RCPP
 }
 // score_blocks_cpp
-Rcpp::List score_blocks_cpp(Rcpp::NumericVector blocks, Rcpp::NumericMatrix A, Rcpp::NumericMatrix B, Rcpp::IntegerVector sample, Rcpp::IntegerVector lig, Rcpp::IntegerVector rec, int threads, int passes);
-RcppExport SEXP _HyperCom_score_blocks_cpp(SEXP blocksSEXP, SEXP ASEXP, SEXP BSEXP, SEXP sampleSEXP, SEXP ligSEXP, SEXP recSEXP, SEXP threadsSEXP, SEXP passesSEXP) {
+Rcpp::List score_blocks_cpp(Rcpp::NumericVector blocks, Rcpp::NumericMatrix A, Rcpp::NumericMatrix B, Rcpp::IntegerVector sample, Rcpp::IntegerVector lig, Rcpp::IntegerVector rec, int threads);
+RcppExport SEXP _HyperCom_score_blocks_cpp(SEXP blocksSEXP, SEXP ASEXP, SEXP BSEXP, SEXP sampleSEXP, SEXP ligSEXP, SEXP recSEXP, SEXP threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type blocks(blocksSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type A(ASEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type B(BSEXP);
@@ -167,8 +159,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type lig(ligSEXP);
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type rec(recSEXP);
     Rcpp::traits::input_parameter< int >::type threads(threadsSEXP);
-    Rcpp::traits::input_parameter< int >::type passes(passesSEXP);
-    rcpp_result_gen = Rcpp::wrap(score_blocks_cpp(blocks, A, B, sample, lig, rec, threads, passes));
+    rcpp_result_gen = Rcpp::wrap(score_blocks_cpp(blocks, A, B, sample, lig, rec, threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -177,7 +168,6 @@ Rcpp::List score_lambda_cpp(Rcpp::RawVector bytes, Rcpp::NumericVector base, Rcp
 RcppExport SEXP _HyperCom_score_lambda_cpp(SEXP bytesSEXP, SEXP baseSEXP, SEXP toffSEXP, SEXP DSEXP, SEXP ASEXP, SEXP BSEXP, SEXP sampleSEXP, SEXP ligSEXP, SEXP recSEXP, SEXP threadsSEXP, SEXP pSEXP, SEXP passesSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::RawVector >::type bytes(bytesSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type base(baseSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type toff(toffSEXP);
@@ -199,7 +189,6 @@ Rcpp::List kernel_constants_cpp();
 RcppExport SEXP _HyperCom_kernel_constants_cpp() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     rcpp_result_gen = Rcpp::wrap(kernel_constants_cpp());
     return rcpp_result_gen;
 END_RCPP
@@ -209,7 +198,6 @@ Rcpp::List screen_blocks_cpp(Rcpp::NumericVector blocks, Rcpp::NumericMatrix A, 
 RcppExport SEXP _HyperCom_screen_blocks_cpp(SEXP blocksSEXP, SEXP ASEXP, SEXP BSEXP, SEXP sampleSEXP, SEXP ligSEXP, SEXP recSEXP, SEXP threadsSEXP, SEXP id_budgetSEXP, SEXP keep_idsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type blocks(blocksSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type A(ASEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type B(BSEXP);
@@ -228,7 +216,6 @@ Rcpp::List screen_lambda_cpp(Rcpp::RawVector bytes, Rcpp::NumericVector base, Rc
 RcppExport SEXP _HyperCom_screen_lambda_cpp(SEXP bytesSEXP, SEXP baseSEXP, SEXP toffSEXP, SEXP DSEXP, SEXP ASEXP, SEXP BSEXP, SEXP sampleSEXP, SEXP ligSEXP, SEXP recSEXP, SEXP threadsSEXP, SEXP id_budgetSEXP, SEXP keep_idsSEXP, SEXP pSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::RawVector >::type bytes(bytesSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type base(baseSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type toff(toffSEXP);
@@ -250,7 +237,6 @@ END_RCPP
 void screen_release_cpp();
 RcppExport SEXP _HyperCom_screen_release_cpp() {
 BEGIN_RCPP
-    Rcpp::RNGScope rcpp_rngScope_gen;
     screen_release_cpp();
     return R_NilValue;
 END_RCPP
@@ -259,14 +245,14 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_HyperCom_adjacency_cpp", (DL_FUNC) &_HyperCom_adjacency_cpp, 4},
     {"_HyperCom_solve_influence_cpp", (DL_FUNC) &_HyperCom_solve_influence_cpp, 3},
-    {"_HyperCom_solve_influence_chol_cpp", (DL_FUNC) &_HyperCom_solve_influence_chol_cpp, 3},
-    {"_HyperCom_influence_factors_cpp", (DL_FUNC) &_HyperCom_influence_factors_cpp, 7},
+    {"_HyperCom_solve_influence_chol_cpp", (DL_FUNC) &_HyperCom_solve_influence_chol_cpp, 4},
+    {"_HyperCom_influence_factors_cpp", (DL_FUNC) &_HyperCom_influence_factors_cpp, 8},
     {"_HyperCom_influence_block_cpp", (DL_FUNC) &_HyperCom_influence_block_cpp, 11},
     {"_HyperCom_influence_blocks_cpp", (DL_FUNC) &_HyperCom_influence_blocks_cpp, 11},
     {"_HyperCom_dense_blocks_cpp", (DL_FUNC) &_HyperCom_dense_blocks_cpp, 3},
     {"_HyperCom_influence_lambda_cpp", (DL_FUNC) &_HyperCom_influence_lambda_cpp, 12},
     {"_HyperCom_physical_memory_cpp", (DL_FUNC) &_HyperCom_physical_memory_cpp, 0},
-    {"_HyperCom_score_blocks_cpp", (DL_FUNC) &_HyperCom_score_blocks_cpp, 8},
+    {"_HyperCom_score_blocks_cpp", (DL_FUNC) &_HyperCom_score_blocks_cpp, 7},
     {"_HyperCom_score_lambda_cpp", (DL_FUNC) &_HyperCom_score_lambda_cpp, 12},
     {"_HyperCom_kernel_constants_cpp", (DL_FUNC) &_HyperCom_kernel_constants_cpp, 0},
     {"_HyperCom_screen_blocks_cpp", (DL_FUNC) &_HyperCom_screen_blocks_cpp, 9},

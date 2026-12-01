@@ -88,3 +88,61 @@ test_that("HyperCom reads counts held as a DelayedArray", {
 
   expect_handwritten(run_hypercom(NULL, counts=delayed)$priority["1"], fx$output$priority["1"])
 })
+
+test_that("HyperCom stops before writing a file on a one-cell sample, a cell named like a gene and cell names used twice", {
+  dir <- file.path(withr::local_tempdir(), "run")
+  expressed <- rownames(fx$output$counts)[Matrix::rowSums(fx$output$counts) > 0]
+  lonely <- fx$input$metadata
+  lonely$sample <- as.character(lonely$sample)
+  lonely[expressed[1], "sample"] <- "lonely"
+  named <- function(names){
+    counts <- fx$input$counts
+    metadata <- fx$input$metadata
+    cells <- match(expressed[1:2], colnames(counts))
+    colnames(counts)[cells] <- names
+    rownames(metadata)[match(expressed[1:2], rownames(metadata))] <- make.unique(names)
+    return(run_hypercom(dir, counts=counts, metadata=metadata))
+  }
+
+  expect_error(run_hypercom(dir, metadata=lonely), "every sample needs at least 2 cells.*remove the cells of: lonely")
+  expect_error(run_hypercom(dir, metadata=lonely, prioritize=FALSE), "remove the cells of: lonely")
+  expect_error(named(c("Thbs1", "c2")), "cells named like a gene: Thbs1")
+  expect_error(generate_hyperedges(`rownames<-`(fx$output$counts, replace(rownames(fx$output$counts), 3, "Sdc4")), fx$output$lrs,
+                                   outfile=NULL), "cells named like a gene: Sdc4")
+  expect_error(named(c("x", "x")), "cell names used by several cells of counts")
+  expect_false(dir.exists(dir))
+})
+
+test_that("prioritize=FALSE needs no memory for scoring", {
+  res <- run_hypercom(NULL, prioritize=FALSE, memory.gb=0.5)
+
+  expect_null(res$priority)
+  expect_identical(res$metadata$cell, fx$output$metadata$cell)
+})
+
+test_that("counts as a data frame, with numeric samples or a one-cell group give the results of a matrix", {
+  counts <- as.data.frame(as.matrix(fx$input$counts))
+  md <- fx$input$metadata
+  md$sample <- as.numeric(md$sample)
+  md$condition[md$condition == "TAC"][1] <- "solo"
+  reference <- run_hypercom(NULL, metadata=md)
+
+  expect_identical(run_hypercom(NULL, counts=counts, metadata=md)$priority, reference$priority)
+  md$sample <- paste0("s", md$sample)
+  expect_identical(run_hypercom(NULL, metadata=md)$priority, reference$priority)
+  expect_true(all(is.finite(reference$priority[["1"]]$priority)))
+})
+
+test_that("counts with a text column, without gene names, transposed or with Ensembl IDs stop saying what to do", {
+  counts <- as.matrix(fx$input$counts)
+  text <- data.frame(gene=rownames(counts), counts, check.names=FALSE)
+  ensembl <- counts
+  rownames(ensembl) <- sprintf("ENSMUSG%011d", seq_len(nrow(counts)))
+
+  expect_error(run_hypercom(NULL, counts=text), "rownames(counts) <- counts$gene; counts$gene <- NULL", fixed=TRUE)
+  expect_error(run_hypercom(NULL, counts=unname(counts)), "counts has no row names")
+  expect_error(run_hypercom(NULL, counts=data.frame(unname(counts))), "counts has no row names")
+  expect_error(filter_counts(`rownames<-`(t(counts), NULL), fx$input$lrdb, outfile=NULL), "genes as column names")
+  expect_error(run_hypercom(NULL, counts=t(counts)), "counts has cells as row names")
+  expect_error(run_hypercom(NULL, counts=ensembl), "look like Ensembl IDs")
+})
