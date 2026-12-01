@@ -34,3 +34,34 @@ test_that("outfile=NULL writes nothing", {
 
   expect_identical(list.files(dir, recursive=TRUE, all.files=TRUE), character(0))
 })
+
+test_that("HyperCom warns about priority files of other weights already in outdir, not about those it writes", {
+  dir <- withr::local_tempdir()
+  dir.create(file.path(dir, "6.priority"))
+  for(f in c("priority.0.5.csv", "priority.1.csv")){
+    writeLines("interaction", file.path(dir, "6.priority", f))
+  }
+
+  res <- collect(run_hypercom(dir, weights=1, threads=test_threads(2)))
+
+  expect_identical(res$warnings, "outdir already holds priorities of other weights, which are kept: priority.0.5.csv")
+})
+
+test_that("prioritize=FALSE stops before ranking, with the same objects and files of steps 0-5", {
+  dir <- withr::local_tempdir()
+  lrdb <- fx$input$lrdb[fx$input$lrdb$ligand %in% c("Thbs1", "Comp", "Tgfb1"), ]
+  run <- function(outdir, ...){
+    return(quietly(HyperCom(lrdb, fx$input$counts, fx$input$metadata, sample="sample", group="condition", ...,
+                            threads=test_threads(2), outdir=outdir)))
+  }
+  full <- run(file.path(dir, "full"))
+  part <- run(file.path(dir, "part"), prioritize=FALSE, weights=c(0.5, 2))
+
+  expect_null(part$priority)
+  expect_named(part, names(full))
+  expect_identical(part[-1], full[-1])
+  expect_identical(list.files(file.path(dir, "part")), setdiff(list.files(file.path(dir, "full")), "6.priority"))
+  expect_warning(run(file.path(dir, "full"), prioritize=FALSE, weights=2),
+                 "priorities of an earlier run (prioritize=FALSE writes none), which are kept: priority.1.csv", fixed=TRUE)
+  expect_error(run(NULL, prioritize=NA), "prioritize")
+})

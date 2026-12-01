@@ -42,3 +42,40 @@ test_that("metadata rows outside the graph may have missing values", {
 
   expect_equal(plain_df(clean.df), plain_df(fx$output$metadata))
 })
+
+test_that("a kept factor column, also listed twice, labels genes as gene without a warning", {
+  md <- fx$input$metadata
+  md$celltype <- factor(md$celltype)
+
+  expect_no_warning(clean.df <- generate_metadata(fx$output$infMat, md, sample="sample", group="condition", keep=c("celltype", "celltype"),
+                                                  outfile=NULL))
+  is.gene <- !clean.df$cell %in% rownames(md)
+  expect_true(all(as.character(clean.df$celltype[is.gene]) == "gene"))
+  expect_true(all(as.character(clean.df$celltype.1[is.gene]) == "gene"))
+})
+
+test_that("kept columns keep their names, and kept columns named cell or sample are renamed and keep their values", {
+  md <- fx$input$metadata
+  md$cell <- paste0("x", seq_len(nrow(md)))
+  md$orig <- md$sample
+  one <- generate_metadata(fx$output$infMat, md, sample="sample", group="condition", keep="celltype", outfile=NULL)
+  clean.df <- generate_metadata(fx$output$infMat, md, sample="orig", group="condition", keep=c("cell", "sample", "celltype"), outfile=NULL)
+  is.cell <- clean.df$cell %in% rownames(md)
+
+  expect_identical(colnames(one), c("cell", "sample", "group", "celltype"))
+  expect_identical(colnames(clean.df), c("cell", "sample", "group", "cell.1", "sample.1", "celltype"))
+  expect_identical(clean.df$cell.1[is.cell], md$cell[match(clean.df$cell[is.cell], rownames(md))])
+  expect_identical(clean.df$cell, fx$output$metadata$cell)
+  expect_identical(clean.df$sample, fx$output$metadata$sample)
+})
+
+test_that("samples need 2 cells in the graph, and metadata may be a tibble with row names", {
+  md <- fx$input$metadata
+  md$sample <- as.character(md$sample)
+  md[intersect(rownames(md), rownames(fx$output$infMat))[1], "sample"] <- "lonely"
+
+  expect_error(generate_metadata(fx$output$infMat, md, sample="sample", outfile=NULL), "at least 2 cells.*lonely")
+  tb <- suppressWarnings({x <- dplyr::as_tibble(fx$input$metadata); rownames(x) <- rownames(fx$input$metadata); x})
+  expect_identical(generate_metadata(fx$output$infMat, tb, sample="sample", group="condition", outfile=NULL),
+                   generate_metadata(fx$output$infMat, fx$input$metadata, sample="sample", group="condition", outfile=NULL))
+})

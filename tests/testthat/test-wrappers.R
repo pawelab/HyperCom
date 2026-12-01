@@ -1,6 +1,6 @@
 # HyperCom and its wrappers for Seurat and SingleCellExperiment objects run the whole pipeline and reproduce handwritten.
 
-test_that("HyperCom runs the whole pipeline with defaults, returns its results invisibly and keeps the working directory (#6)", {
+test_that("HyperCom runs the whole pipeline with defaults, returns its results invisibly and keeps the working directory", {
   dir <- withr::local_tempdir()
   withr::local_dir(dir)
 
@@ -31,8 +31,9 @@ test_that("HyperCom_seurat stops on another object, an unknown assay, a layer it
   seurat <- suppressWarnings(SeuratObject::CreateSeuratObject(counts=fx$input$counts, meta.data=fx$input$metadata))
   scaled <- matrix(-1, 20, ncol(seurat), dimnames=list(rownames(seurat)[1:20], colnames(seurat)))
   scaled <- suppressWarnings(SeuratObject::SetAssayData(seurat, layer="scale.data", new.data=scaled))
-  ensembl <- suppressWarnings(SeuratObject::CreateSeuratObject(counts=`rownames<-`(fx$input$counts,
-                                                                                   sprintf("ENSMUSG%011d", seq_len(nrow(fx$input$counts))))))
+  counts <- fx$input$counts
+  rownames(counts) <- sprintf("ENSMUSG%011d", seq_len(nrow(counts)))
+  ensembl <- suppressWarnings(SeuratObject::CreateSeuratObject(counts=counts))
 
   expect_error(HyperCom_seurat(fx$input$counts, fx$input$lrdb), "seurat must be a Seurat object")
   expect_error(HyperCom_seurat(seurat, fx$input$lrdb, assay="SCT"), "no assay \"SCT\" in seurat; available: RNA", fixed=TRUE)

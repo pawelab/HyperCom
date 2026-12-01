@@ -83,3 +83,11 @@ test_that("influence matrix rows are random walk with restart distributions", {
     expect_true(all(diag(infMat) >= r - 1e-12))
   }
 })
+
+test_that("numeric node names are ordered as numbers and hyperedges need node and edge columns", {
+  he <- data.frame(edge=c("a", "a", "b", "b", "c", "c"), node=c(10, 2, 2, 100, 100, 10))
+  adj <- generate_adjacency_matrix(he, outfile=NULL)
+
+  expect_identical(rownames(adj), c("2", "10", "100"))
+  expect_error(generate_adjacency_matrix(data.frame(Edge=he$edge, Node=he$node), outfile=NULL), "node and edge")
+})

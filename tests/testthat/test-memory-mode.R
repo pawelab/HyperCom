@@ -1,6 +1,6 @@
-# Memory mode (log-domain tiles, passes) and screened real pairs: both depart from exact scoring by known amounts (memory mode ~1e-11,
-# screened real pairs ~1e-9 typical, ~1e-7 at most on the bundled data), so they are checked against the exact kernels within those, and against themselves
-# exactly. Also the memory budget and the checks memory mode makes before it starts.
+# Memory mode (log-domain tiles, passes) and screened real pairs: both depart from exact scoring by known amounts (memory mode
+# ~1e-11, screened real pairs ~1e-9 typical, ~1e-7 at most on the bundled data), so they are checked against the exact kernels within
+# those, and against themselves exactly. Also the memory budget and the checks memory mode makes before it starts.
 
 factored_infmat <- function(){
   return(fx_factored()$infMat)
@@ -157,4 +157,10 @@ test_that("memory.gb must be NULL or one positive number, and the switches TRUE 
   expect_error(run_hypercom(dir, memory.gb=-1), "memory.gb must be NULL")
   expect_error(run_hypercom(dir, resume="no"), "resume must be TRUE or FALSE")
   expect_false(dir.exists(dir))
+})
+
+test_that("within-sample cell pairs may pass 2^32 and stop at 2^52, before any block is made", {
+  expect_no_error(HyperCom:::check_cell_pairs(65537))
+  expect_no_error(HyperCom:::check_cell_pairs(c(2^26 - 1, 2)))
+  expect_error(HyperCom:::check_cell_pairs(c(2^26, 1)), "below 2^52", fixed=TRUE)
 })

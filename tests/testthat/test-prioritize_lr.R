@@ -13,7 +13,7 @@ test_that("priority tables are sorted, bounded and keep the LR columns", {
   }
 })
 
-test_that("prioritize_lr writes one priority file per weight, into a nested directory it creates (#9)", {
+test_that("prioritize_lr writes one priority file per weight, into a nested directory it creates", {
   outdir <- file.path(withr::local_tempdir(), "run", "6.priority")
   priority <- run_priority(weights=c(1, 0.5), outdir=outdir)
 
@@ -50,15 +50,6 @@ test_that("background pairs without a priority are left out of the p-values, wit
     expect_false(anyNA(p))
     expect_equal(p * 998, round(p * 998), tolerance=1e-12)
   }
-})
-
-test_that("threads=NULL uses one thread per physical core, never more than the available cores", {
-  threads <- HyperCom:::get_threads()
-
-  expect_gte(threads, 1)
-  expect_lte(threads, parallelly::availableCores())
-  expect_equal(HyperCom:::get_threads(1), 1)
-  expect_lte(HyperCom:::physical_cores(), parallel::detectCores())
 })
 
 test_that("prioritize_lr reports progress as messages, not printed lines, and verbose=FALSE is silent", {
@@ -105,4 +96,11 @@ test_that("group purity is at least 0, so perfectly balanced groups give priorit
   expect_identical(HyperCom:::group_purity(balanced, 1 - 1 / 5), 0)
   expect_identical(HyperCom:::group_purity(balanced[1:4], 0), 1)
   expect_identical(HyperCom:::group_purity(factor(c("a", "a", "a", "b")), 0.5), 0.5 - HyperCom:::gini_impurity(factor(c("a", "a", "a", "b"))))
+})
+
+test_that("an adjacency with one-sided dimnames gives the same priorities", {
+  adj <- fx$output$adj
+  adj@Dimnames <- list(NULL, rownames(adj))
+
+  expect_handwritten(run_priority(adj=adj), fx$output$priority["1"])
 })

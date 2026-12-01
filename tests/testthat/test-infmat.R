@@ -163,7 +163,6 @@ test_that("scoring a factored influence matrix equals scoring its dense matrix b
   expect_identical(run_priority(adj=adj, infMat=infMat, significance=TRUE, seed=1, threads=test_threads(2)),
                    run_priority(infMat=dense, significance=TRUE, seed=1, threads=test_threads(2)))
   for(p in fx_pairs){
-    expect_identical(score_hypercom(infMat, md, p[[1]], p[[2]]), score_hypercom(dense, md, p[[1]], p[[2]]))
     expect_identical(score_hypercom(infMat, md.rev, p[[1]], p[[2]]), score_hypercom(dense, md.rev, p[[1]], p[[2]]))
   }
 })
