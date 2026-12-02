@@ -38,7 +38,7 @@ Not sure which R you have? Run `R.version.string`.
 
 HyperCom compiles C++ when it installs from source. Set up build tools once, then run the same `install.packages()` line above.
 On older R, some dependencies also build from source, so the first install can take 10 minutes or more. Installing straight from
-GitHub (`pak::pak("pawelab/HyperCom")`) also builds from source.
+GitHub (`install.packages("pak")`, then `pak::pak("pawelab/HyperCom")`) also builds from source.
 
 | System | Build tools |
 |---|---|
@@ -58,6 +58,7 @@ Branch [`base-R`](https://github.com/pawelab/HyperCom/tree/base-R) (HyperCom 0.3
 functions, arguments and checks. It installs from CRAN packages only, so it needs no build tools on any system:
 
 ```r
+install.packages("pak")
 pak::pak("pawelab/HyperCom@base-R")
 ```
 
@@ -93,7 +94,8 @@ library(HyperCom)
 # Seurat object (needs install.packages("SeuratObject"))
 res <- HyperCom_seurat(seurat, cellchat.hs.lrdb, sample="sample", group="condition")
 
-# SingleCellExperiment (needs pak::pak("SingleCellExperiment"), which installs SummarizedExperiment too)
+# SingleCellExperiment (needs install.packages("pak"), then pak::pak("SingleCellExperiment"),
+# which installs SummarizedExperiment too)
 res <- HyperCom_sce(sce, cellchat.hs.lrdb, sample="sample", group="condition")
 
 # Counts matrix (genes x cells) and a metadata table (one row per cell)
@@ -115,10 +117,12 @@ scores <- score_hypercom(res$infMat, res$metadata, ligand="TGFB1", receptors=c("
 - **P-values:** add `significance=TRUE, seed=1`. `p = 0` means p < 0.001 (no background pair ranked as high): report it as
   p < 0.001. Its `p.adj` is then 0 too and is also only a bound.
 - **Output files:** every result is also saved to `outdir` (default `HyperCom/` in the working directory; `outdir=NULL` writes none).
-  Running again with the same `outdir` overwrites its files.
+  Running again with the same `outdir` overwrites its files; priority files of weights the new run does not use are kept, with a
+  warning.
 - **Threads:** HyperCom uses one thread per physical core, at a lower priority than your other programs, so the computer stays
   responsive; `threads=4` uses 4, `threads=1` one. On a cluster it uses only the job's cores.
-- **Run stopped?** Run the same call again. It continues where it stopped.
+- **Run stopped?** Run the same call again. It continues where it stopped. Priority files already in `outdir` before then are from
+  an earlier run until the new one finishes.
 
 ## Run time and memory
 

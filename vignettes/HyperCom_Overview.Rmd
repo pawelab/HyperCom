@@ -98,7 +98,7 @@ res <- HyperCom(lrdb=lrdb, counts=counts, metadata=cell.meta, sample="sample",
 
 | File | Contents | In `res` |
 |---|---|---|
-| `0.counts.rds` | counts of the ligand and receptor genes | |
+| `0.counts.rds` | counts of the expressed ligand and receptor genes, cells x genes | |
 | `1.lrs.csv` | interactions whose genes are all expressed | `res$lrs` |
 | `2.hyperedges.csv` | hyperedges of the hypergraph | |
 | `3.adj.rds` | adjacency matrix | `res$adj` |
@@ -180,8 +180,8 @@ receptor reaches cell j, relative to how strongly i reaches j. These scores are 
 its average rank as cell i, and its `receiver` score its average rank as cell j. `hypercom` is the sign of `dif` times the percent
 rank of its size among the cells, times `avg`.
 
-On the UMAP, senders are blue and receivers orange. Cells that express no ligand or receptor gene are not in the hypergraph and
-stay grey.
+On the UMAP, senders are blue, receivers orange, and cells with a score near 0 light grey. Cells with no score are a darker grey:
+cells not in the hypergraph (they express no ligand or receptor gene, or are not connected to the rest) and cells with NaN.
 ```{r, eval=has.ggplot2}
 umap <- data.frame(cell=rownames(cell.meta), UMAP_1=cell.meta$UMAP_1, UMAP_2=cell.meta$UMAP_2)
 umap <- left_join(umap, top.scores[, c("cell", "hypercom")], by=join_by(cell))
@@ -191,6 +191,9 @@ ggplot(umap, aes(x=UMAP_1, y=UMAP_2, colour=hypercom)) +
   ggtitle(top$interaction) +
   theme_classic()
 ```
+
+Here `r sum(!(rownames(cell.meta) %in% top.scores$cell[!is.na(top.scores$hypercom)]))` of the `r nrow(cell.meta)` cells have no
+score.
 
 Split by condition: the number of cells with the strongest sender and receiver scores (top 10% of `hypercom` at each end) in each
 group, and the score distributions. `res$metadata` comes from `generate_metadata`, which names the column given as `group`
@@ -251,17 +254,18 @@ bytes.
   then takes a while on large data (see below).
 
 ### Where the memory goes
-- **Scoring the pairs** takes most of the memory: about 17.6 bytes for every pair of cells in the same sample, plus about 1.1 GB
-  for the rest of the run. The number of such pairs is the sum over samples of the squared number of cells, so before a run you
-  can estimate the memory in GB with
-  `sum(as.numeric(table(metadata$sample))^2) * 17.6 / 1e9 + 1.1` (an upper bound: only cells that express a ligand or receptor
+- **Scoring the pairs** takes most of the memory: about 17.6 bytes for every pair of cells in the same sample, plus 1.07 GB
+  (2^30^ bytes) for the rest of the run. The number of such pairs is the sum over samples of the squared number of cells, so before
+  a run you can estimate the memory in GB with
+  `sum(as.numeric(table(metadata$sample))^2) * 17.6 / 1e9 + 1.07` (an upper bound: only cells that express a ligand or receptor
   gene count).
 - **The influence matrix** is kept, with the default `infmat.method="woodbury"`, as smaller pieces from which any entry can be
   computed, so its memory grows with the number of cells, not its square. When there are at least as many hyperedges (of two or
   more nodes) as nodes, that is, no more cells than interactions of two or more distinct genes, all expressed, the full matrix is
   made instead, as it is then no bigger. The bundled 1,000 cells stay factored (1,661 hyperedges, 1,663 nodes).
   `infmat.method="lu"` always makes the full matrix, with exactly the numbers of the original release of HyperCom (0.0.0.9000), and
-  needs two matrices of all cells and genes squared.
+  needs two matrices of all cells and genes squared; `infmat.method="chol"` makes the full matrix faster, with one such matrix.
+  Only `"woodbury"` keeps the smaller pieces.
 
 ### Fitting the memory
 - **Automatic.** Before scoring, HyperCom compares its estimate with `memory.gb` (default: 90% of the computer's memory, or of a
@@ -269,8 +273,8 @@ bytes.
   of cells instead of 17.6, up to 1.4× slower (measured with HyperCom 0.3.1), with priorities within ~1e-11. About 100,000 cells
   in one sample fit in 64 GB.
   With `verbose=TRUE` you see e.g. `Scoring needs at most about 56.5 GB of memory (memory mode; exact scoring would need 177 GB)`.
-  If even that does not fit, the run stops at once, giving the estimate. The estimate is an upper bound with a floor of about
-  1.1 GB, so small runs report about 1.08 GB while using less, and `memory.gb` below that always stops.
+  If even that does not fit, the run stops at once, giving the estimate. The estimate is an upper bound and never below 1.07 GB,
+  so small runs report about 1.08 GB (this tutorial's data) while using less, and a `memory.gb` below about 1.07 always stops.
 - **On a cluster, give the job's memory.** For a job that asks for 64 GB, pass `memory.gb=64`: the computer may have more memory
   than the job may use.
 - **The leaner scoring needs the default `infmat.method="woodbury"`.**
@@ -298,8 +302,9 @@ Without p-values the line ends in `pairs already scored`.
 - **Same results** as a run that never stopped, on the same type of computer. Another CPU can change the last digits (about
   1e-13), so on a cluster ask for the same node type. Without `seed`, the run keeps the background pairs it drew before the stop.
   `weights` and `threads` may change between the calls.
-- **The cache is deleted** once the priority files are written.
-- **The cache is not used**, but moved to `cache.old` with a warning that says why, when the second call differs in: the counts,
+- **The cache is deleted** once the priority files are written. Until then, priority files in `6.priority` from an earlier run are
+  not this run's; those of its weights are replaced when it finishes.
+- **The cache is not used**, but moved to `cache.old` with a warning that names the difference, when the second call differs in: the counts,
   the database, the cells' sample or group, `r` or `infmat.method`; the kind of scoring (fastest or leaner, which follows
   `memory.gb` and the computer's memory); or the version of HyperCom. A damaged cache is moved aside too. Rename `cache.old` back to
   continue the run it belongs to.
