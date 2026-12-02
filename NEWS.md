@@ -3,7 +3,7 @@
 * **The C++ kernels now come from a shared core** (`src/core/`, from `pawelab/hypercom-core`), the same source as the Python port
   `hypercom`, so R and Python give the same scores bit for bit. Results are identical to 0.3.2 except the last bits of the woodbury
   influence matrix (next point); no change in the R functions or their arguments. Nothing GPU-related was added: the package still
-  builds with only a C++ compiler.
+  builds with only a C++ compiler. A score with no entries (NaN) now has the same bits on arm64 as on x86-64.
 * **The woodbury influence matrix (the default) no longer depends on the computer.** The inverse of its hyperedge matrix (and of the
   dense matrix woodbury makes on small data) is the shared core's, not LAPACK's: the same bits on every computer, BLAS and thread
   count, and as the Python package's. It is faster (1,650 hyperedges, 16 threads: 0.07 s vs 0.36 s with R's LAPACK). It differs from
