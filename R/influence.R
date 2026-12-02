@@ -11,8 +11,8 @@
 #'
 #' - "woodbury" (the default) works through the hyperedges and keeps the matrix as its factors (a hypercom_influence), so its memory
 #'   grows with the number of nodes instead of its square. Data with at least as many hyperedges (of two or more nodes) as nodes get
-#'   the dense matrix of "chol" instead, which is then no bigger: that is, data with no more cells than interactions of two or more
-#'   distinct genes, all expressed (the bundled 1,000 cells stay factored: 1,661 hyperedges, 1,663 nodes). An adjacency from
+#'   a dense matrix instead ("chol"'s formula, with the shared core's inverse), which is then no bigger: that is, data with no more
+#'   cells than interactions of two or more distinct genes, all expressed (the bundled 1,000 cells stay factored: 1,661 hyperedges, 1,663 nodes). An adjacency from
 #'   generate_adjacency_matrix holds its hyperedges; a plain adjacency matrix needs `hyperedges`.
 #' - "lu" makes the dense matrix with exactly the numbers of the original release, HyperCom 0.0.0.9000; it holds two node x node
 #'   matrices at once.
@@ -160,7 +160,8 @@ match_method <- function(method, arg="method"){
 
 #' Choose whether method woodbury keeps the influence matrix as its factors
 #'
-#' `woodbury_factored` returns whether method "woodbury" keeps the factors or makes the dense matrix of "chol" instead
+#' `woodbury_factored` returns whether method "woodbury" keeps the factors or makes a dense matrix instead ("chol"'s formula, with
+#' the shared core's inverse)
 #'
 #' This function takes the number of hyperedges of two or more distinct nodes and the number of nodes and returns whether there are
 #' fewer hyperedges: otherwise the hyperedge matrix the factors invert is at least as big as the node x node matrix, and the dense
