@@ -39,7 +39,8 @@ order (gene rows marked "gene")
 This function takes an influence matrix and a cell metadata table and returns a table of the node name (cell), sample and group of
 every node. Without sample, every cell is in one sample, "all"; without group, every cell is in one group, "none". Nodes of the influence matrix that are not cells of the metadata
 are genes: their sample, group and kept text and factor columns are "gene", and their kept numeric and logical columns NA (those
-columns keep their type). Kept columns named cell, sample or group are renamed with make.unique (e.g. sample.1); kept dates and
+columns keep their type), so a row of metadata named like a gene would mark that gene as a cell (\code{HyperCom} reads only the rows of the cells in its hypergraph).
+Kept columns named cell, sample or group are renamed with make.unique (e.g. sample.1); kept dates and
 other classed columns other than factors become text. Cells are compared only within their sample, so every sample needs at
 least 2 cells in the hypergraph (cells that express a ligand or receptor gene); their sample and group must not be missing or
 "gene".

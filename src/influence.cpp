@@ -243,7 +243,8 @@ Rcpp::List influence_factors_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi,
   try{
     C.assign(E * E, 0.0);
   } catch(std::bad_alloc &){
-    Rcpp::stop("%s=\"woodbury\": not enough memory for the %d x %d hyperedge matrix; use %s=\"chol\"", arg, (int) E, (int) E, arg);
+    Rcpp::stop("%s=\"woodbury\": not enough memory for the %d x %d hyperedge matrix (%.3g GB): close other programs to free memory, or "
+               "run on a computer with more", arg, (int) E, (int) E, 8e-9 * E * E);
   }
   double *cm = C.data();
   r_call([&]{ hc::woodbury_c(h, INTEGER(hp), INTEGER(hi), REAL(hx), delta.data(), r, threads, cm, r_interrupted); });

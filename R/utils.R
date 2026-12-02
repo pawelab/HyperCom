@@ -210,3 +210,19 @@ restore_seed <- function(old.seed){
 
   return(invisible(NULL))
 }
+
+#' Join names for a message
+#'
+#' `name_list` returns the first names of a vector joined by commas, then how many there are in all when some are left out
+#'
+#' This function takes a vector of names (cells, samples, genes, files) and returns the first n joined by ", ", followed by
+#' ", ... (<N> in all)" when there are more than n, so a message never lists thousands of names.
+#' @param x A vector of names
+#' @param n An integer number of names to write
+#' @returns A string
+#' @noRd
+name_list <- function(x, n=10){
+  x <- as.character(x)
+
+  return(paste0(paste(utils::head(x, n), collapse=", "), if(length(x) > n) paste0(", ... (", length(x), " in all)")))
+}

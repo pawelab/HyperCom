@@ -70,8 +70,8 @@ Most failed runs come from the input.
 
 ## Estimate size before a run
 
-- Memory: about 17.6 bytes x (sum over samples of the squared number of cells), plus about 1.1 GB. In R:
-  `sum(as.numeric(table(metadata$sample))^2) * 17.6 / 1e9 + 1.1` GB (an upper bound; without `sample`, `ncol(counts)^2` pairs).
+- Memory: about 17.6 bytes x (sum over samples of the squared number of cells), plus 1.07 GB. In R:
+  `sum(as.numeric(table(metadata$sample))^2) * 17.6 / 1e9 + 1.07` GB (an upper bound; without `sample`, `ncol(counts)^2` pairs).
 - If that does not fit, HyperCom switches to memory mode by itself: about 5.5 bytes per pair of cells, priorities within ~1e-11 of
   exact scoring. About 100,000 cells in one sample fit in 64 GB (10.5 h on 8 cores, with p-values; table below). Memory mode needs
   `infmat.method="woodbury"` (the default). If even memory mode does not fit, the run stops at the start with the estimate.

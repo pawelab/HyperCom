@@ -60,7 +60,12 @@ test_that("the kernel is exact when it fits (also in the computer's memory), mem
   kernel <- HyperCom:::choose_kernel(factored, metadata, memory_for(metadata))
   expect_identical(kernel$type, "memory")
   expect_error(HyperCom:::choose_kernel(factored, metadata, 0.5), "scoring needs about 1.07 GB of memory")
-  expect_error(HyperCom:::choose_kernel(fx$output$infMat, metadata, memory_for(metadata)), "memory mode needs an influence matrix")
+  expect_error(HyperCom:::choose_kernel(factored, metadata, 0.5), "most of the estimate is a fixed base of about 1.07 GB", fixed=TRUE)
+  expect_error(HyperCom:::choose_kernel(fx$output$infMat, metadata, memory_for(metadata)), "made by generate_infMat(method=\"woodbury\")",
+               fixed=TRUE)
+  expect_error(HyperCom:::choose_kernel(fx$output$infMat, metadata, memory_for(metadata), method.arg="infmat.method"),
+               "made by infmat.method=\"woodbury\"", fixed=TRUE)
+  expect_error(HyperCom:::kernel_type(HyperCom:::kernel_memory(1e9), 1), "or split the cells into more samples")
 })
 
 test_that("memory mode scores samples of any size, also not multiples of 8 and of 2 cells, within rounding of exact", {

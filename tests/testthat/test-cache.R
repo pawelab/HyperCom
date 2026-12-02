@@ -155,7 +155,7 @@ test_that("a cache made from other inputs, or damaged, is moved to cache.old wit
 
   expect_error(stop_after(2, run_priority(outdir=outdir)), "run stopped")
   expect_warning(priority <- run_priority(metadata=fx$output$metadata.none, outdir=outdir),
-                 "made from other inputs, or is damaged, and is not used; it is moved to .*cache.old")
+                 "made from other inputs \\(other samples or groups of the cells \\(metadata\\)\\), and is not used; it is moved to .*cache.old")
   expect_handwritten(priority, fx$output$priority.none)
   expect_false(dir.exists(cache.dir))
   expect_true(file.rename(old.dir, cache.dir))
@@ -165,7 +165,7 @@ test_that("a cache made from other inputs, or damaged, is moved to cache.old wit
 
   expect_error(stop_after(2, run_priority(outdir=outdir)), "run stopped")
   writeLines("not a cache", file.path(cache.dir, "fingerprint.rds"))
-  expect_warning(priority <- run_priority(outdir=outdir), "made from other inputs, or is damaged")
+  expect_warning(priority <- run_priority(outdir=outdir), "is damaged or was made by another version of HyperCom")
   expect_handwritten(priority, fx$output$priority["1"])
   expect_true(file.exists(file.path(old.dir, "terms.rds")))
 })
@@ -236,4 +236,20 @@ test_that("HyperCom run again after a stop continues from the cache with the sam
   expect_identical(res$value$priority, fresh$value$priority)
   expect_lt(res$grids, fresh$grids)
   expect_false(dir.exists(cache.dir))
+})
+
+test_that("the warning on a cache that does not fit names the argument that changed", {
+  outdir <- withr::local_tempdir()
+  run <- function(...) suppressMessages(run_hypercom(outdir, ...))
+  md <- fx$input$metadata
+  md$condition <- as.character(md$condition)
+  md$condition[1] <- "TAC2"
+
+  expect_error(stop_after(2, run()), "run stopped")
+  expect_warning(expect_error(stop_after(2, run(r=0.4)), "run stopped"), "other inputs (another influence matrix (r or infmat.method))",
+                 fixed=TRUE)
+  expect_warning(expect_error(stop_after(2, run(r=0.4, metadata=md)), "run stopped"),
+                 "other inputs (other samples or groups of the cells (metadata))", fixed=TRUE)
+  expect_warning(run(r=0.4, counts=fx$input$counts[, -1]), "other inputs (other cells or genes in the hypergraph (counts or lrdb))",
+                 fixed=TRUE)
 })

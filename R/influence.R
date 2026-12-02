@@ -47,7 +47,7 @@ generate_infMat <- function(adj, r=0.5, method=NULL, hyperedges=NULL, threads=NU
 
 #' Calculate the influence matrix of a hypergraph
 #'
-#' `influence_matrix` is generate_infMat with the name of the method argument for messages
+#' `influence_matrix` returns the influence matrix of generate_infMat, naming the method argument in messages as its caller does
 #'
 #' This function takes the arguments of generate_infMat and the name its caller gives the method argument ("method" for
 #' generate_infMat, "infmat.method" for HyperCom), so that messages that suggest another method name the argument the user gave.

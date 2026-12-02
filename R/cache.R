@@ -60,8 +60,10 @@ open_cache <- function(dir, adj, infMat, metadata, kernel="exact"){
 #' `cache_mismatch` returns why a cache is not used, for its warning
 #'
 #' This function takes the fingerprint read from the cache and the current one and returns that the cache was made with the other
-#' kernels (exact or memory mode, which follows the memory.gb argument and the computer's memory) when that is the only difference, else
-#' that it was made from other inputs or is damaged.
+#' kernels (exact or memory mode, which follows the memory.gb argument and the computer's memory) when that is the only difference,
+#' else what differs, in the words of HyperCom's arguments: the version of HyperCom; the cells or genes of the hypergraph (counts or
+#' lrdb); the samples or groups of the cells (metadata); the influence matrix (r or infmat.method); the kind of scoring. A cache whose
+#' fingerprint is missing, unreadable or of another layout is damaged.
 #' @param old A list from cache_fingerprint with a token, or NULL
 #' @param new A list from cache_fingerprint
 #' @returns A string
@@ -70,13 +72,30 @@ cache_mismatch <- function(old, new){
   kernel_words <- function(type){
     return(if(identical(type, "exact")) "the exact kernels" else "memory mode")
   }
-  if(is.list(old) && is.character(old$kernel) && xor(identical(old$kernel, "exact"), identical(new$kernel, "exact")) &&
+  if(!is.list(old) || !identical(setdiff(names(old), "token"), setdiff(names(new), "token")) || !identical(old$format, new$format)){
+    return("is damaged or was made by another version of HyperCom,")
+  }
+  if(is.character(old$kernel) && xor(identical(old$kernel, "exact"), identical(new$kernel, "exact")) &&
      same_fingerprint(utils::modifyList(old, list(kernel=new$kernel)), new)){
     return(paste0("was made with ", kernel_words(old$kernel), " but this run uses ", kernel_words(new$kernel),
                   " (it follows memory.gb and the computer's memory),"))
   }
 
-  return("was made from other inputs, or is damaged,")
+  differ <- function(fields){
+    return(!identical(old[fields], new[fields]))
+  }
+  graph <- differ(c("nodes", "adj"))
+  influence <- differ("class") || !same_fingerprint(old, utils::modifyList(old, list(infMat=new$infMat)))
+  what <- c(if(differ("version")) "another version of HyperCom",
+            if(graph) "other cells or genes in the hypergraph (counts or lrdb)",
+            if(!graph && differ(c("cell", "sample", "group"))) "other samples or groups of the cells (metadata)",
+            if(!graph && influence) "another influence matrix (r or infmat.method)",
+            if(differ("kernel")) paste0("other scoring (", kernel_words(old$kernel), " then, ", kernel_words(new$kernel), " now)"))
+  if(length(what) == 0){
+    return("was made from other inputs, or is damaged,")
+  }
+
+  return(paste0("was made from other inputs (", paste(what, collapse="; "), "),"))
 }
 
 #' Check whether a cache is in use

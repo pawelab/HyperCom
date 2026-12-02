@@ -5,7 +5,7 @@
 #' `check_genes` stops if a gene is not a node of the influence matrix
 #'
 #' This function takes gene names and the node names of an influence matrix and stops naming the first 10 genes that are not among
-#' them and counting the rest.
+#' them and counting them all.
 #' @param genes A vector of strings of gene names, NA allowed
 #' @param nodes A vector of strings of the node names of the influence matrix
 #' @returns NULL, invisibly
@@ -14,8 +14,7 @@ check_genes <- function(genes, nodes){
   absent <- setdiff(genes[!is.na(genes)], nodes)
   if(length(absent) > 0){
     stop("not nodes of infMat (not expressed, not in lrdb, not connected to the rest of the hypergraph, or another species or case): ",
-         paste(utils::head(absent, 10), collapse=", "),
-         if(length(absent) > 10) paste0(" and ", length(absent) - 10, " more"))
+         name_list(absent))
   }
 
   return(invisible(NULL))

@@ -5,7 +5,8 @@
 #' `filter_counts` returns the count matrix with only ligand and receptor genes
 #'
 #' This function takes a gene x cell counts matrix and filters it to
-#' just ligand and receptor genes with greater than 0 expression. Missing (NA) counts are ignored.
+#' just ligand and receptor genes with greater than 0 expression. Missing (NA) counts of these genes are treated as 0, with a warning
+#' that counts them.
 #' A gene name used by several rows keeps its first row, with a warning. Raw and normalized counts give the same results (HyperCom uses
 #' whether each gene is above 0 in each cell); counts with negative values (scaled data), with genes as column
 #' names or without gene names as row names stop, and so does a data frame with columns that are not numbers.
@@ -26,6 +27,7 @@
 #' @export
 filter_counts <- function(counts, lrdb, outfile="0.counts.rds"){
   genes <- lrdb_genes(clean_lrdb(lrdb))
+  warn_ensembl(rownames(counts))
   cc.counts <- lr_counts(read_counts(counts, genes), genes)
 
   if(!is.null(outfile)){
@@ -50,12 +52,15 @@ lr_counts <- function(counts, genes){
   }
   dup.genes <- unique(rownames(counts)[duplicated(rownames(counts)) & rownames(counts) %in% features])
   if(length(dup.genes) > 0){
-    warning("gene names used by several rows of counts, the first row is kept: ", paste(dup.genes, collapse=", "))
+    warning("gene names used by several rows of counts, the first row is kept: ", name_list(dup.genes))
   }
   lr.exp <- Matrix::t(counts[features, , drop=FALSE])
   if(length(lr.exp) > 0 && min(lr.exp, na.rm=TRUE) < 0){
     stop("counts has negative values (scaled data?): give raw or normalized counts; HyperCom uses whether each gene is above 0 in each ",
          "cell")
+  }
+  if(anyNA(lr.exp)){
+    warning("counts has ", sum(is.na(lr.exp)), " missing values (NA); they are treated as 0 (gene not expressed in that cell)")
   }
   genes.exp <- Matrix::colMeans(lr.exp, na.rm=TRUE)
   genes.filter <- features[which(genes.exp > 0)]
@@ -96,7 +101,7 @@ clean_lrdb <- function(lrdb, arg="lrdb", empty.ok=FALSE){
     stop(arg, " must have the columns interaction, ligand, r1, r2, ... in that order (any name for the first), like cellchat.mm.lrdb",
          if(is.na(ligand.pos)) "; it has no column named ligand",
          if(!is.na(ligand.pos) && ligand.pos != 2) paste0("; ligand is column ", ligand.pos, ", not 2"),
-         if(length(other) > 0) paste0("; columns not expected: ", paste(utils::head(other, 10), collapse=", ")),
+         if(length(other) > 0) paste0("; columns not expected: ", name_list(other)),
          ". Keep interaction, ligand, r1, r2, ... in that order, e.g. ", arg, "[, c(\"interaction\", \"ligand\", \"r1\", \"r2\")]", hint)
   }
 
@@ -110,7 +115,7 @@ clean_lrdb <- function(lrdb, arg="lrdb", empty.ok=FALSE){
   no.receptor <- rowSums(!is.na(lrdb[, -(1:2), drop=FALSE])) == 0
   if(any(no.ligand | no.receptor)){
     warning(sum(no.ligand | no.receptor), " interactions of ", arg, " have no ligand or no receptor and are left out: ",
-            paste(utils::head(lrdb[[1]][no.ligand | no.receptor], 10), collapse=", "))
+            name_list(lrdb[[1]][no.ligand | no.receptor]))
     lrdb <- lrdb[!(no.ligand | no.receptor), , drop=FALSE]
   }
   if(nrow(lrdb) == 0 && !empty.ok){
@@ -123,12 +128,12 @@ clean_lrdb <- function(lrdb, arg="lrdb", empty.ok=FALSE){
   }
   dup.names <- unique(names[duplicated(names)])
   if(length(dup.names) > 0){
-    stop("interaction names of ", arg, " must be distinct; used more than once: ", paste(utils::head(dup.names, 10), collapse=", "))
+    stop("interaction names of ", arg, " must be distinct; used more than once: ", name_list(dup.names))
   }
   gene.names <- names[names %in% lrdb_genes(lrdb)]
   if(length(gene.names) > 0){
     stop("interaction names of ", arg, " must differ from its gene names (both name hyperedges); named like a gene: ",
-         paste(utils::head(gene.names, 10), collapse=", "))
+         name_list(gene.names))
   }
 
   return(lrdb)
@@ -152,7 +157,8 @@ lrdb_genes <- function(lrdb){
 #'
 #' `read_counts` returns counts as a base matrix, a Matrix or a data frame
 #'
-#' This function takes a gene x cell counts object and the genes of lrdb. Base and Matrix matrices and data frames are returned as
+#' This function takes a gene x cell counts object and the genes of lrdb. It stops on a Seurat object or a SingleCellExperiment,
+#' naming the function that reads them. Base and Matrix matrices and data frames are returned as
 #' they are; any other object (e.g. a DelayedArray of HDF5-backed data) is read for the given genes only, into a sparse matrix, so the
 #' rest of it is never loaded. It stops on a data frame with columns that are not numbers (e.g. a column of gene names) and on counts
 #' without gene names as row names (a data frame's automatic row names 1, 2, ... are none), saying how to fix them.
@@ -161,10 +167,17 @@ lrdb_genes <- function(lrdb){
 #' @returns A matrix with row names being genes and column names being cells
 #' @noRd
 read_counts <- function(counts, genes){
+  if(methods::is(counts, "Seurat")){
+    stop("counts is a Seurat object: use HyperCom_seurat(seurat, lrdb, sample=..., group=...), which reads its counts and cell metadata")
+  }
+  if(methods::is(counts, "SummarizedExperiment")){
+    stop("counts is a SingleCellExperiment (or SummarizedExperiment) object: use HyperCom_sce(sce, lrdb, sample=..., group=...), which ",
+         "reads its counts and cell metadata")
+  }
   if(is.data.frame(counts)){
     text <- colnames(counts)[!vapply(counts, is.numeric, logical(1))]
     if(length(text) > 0){
-      stop("counts is a data frame with columns that are not numbers (", paste(utils::head(text, 5), collapse=", "), "): put the gene ",
+      stop("counts is a data frame with columns that are not numbers (", name_list(text), "): put the gene ",
            "names in the row names and keep only the counts, e.g. rownames(counts) <- counts$", text[1], "; counts$", text[1], " <- NULL")
     }
   }
@@ -229,7 +242,10 @@ generate_lrs_table <- function(counts, lrdb, outfile="1.lrs.csv"){
 
 #' Keep the interactions whose genes are all expressed
 #'
-#' `lrs_table` is generate_lrs_table on a clean lrdb, without writing a file
+#' `lrs_table` returns the interactions of generate_lrs_table, without writing a file
+#'
+#' This function takes filtered counts and a clean lrdb (clean_lrdb) and returns the interactions whose genes are all column names of
+#' counts, as generate_lrs_table.
 #' @param counts A filtered matrix with row names being cells and column names being genes, from filter_counts
 #' @param lrdb A data frame of ligand-receptor interactions from clean_lrdb
 #' @returns A data frame of the interactions of lrdb whose genes are all column names of counts, without receptor columns that are

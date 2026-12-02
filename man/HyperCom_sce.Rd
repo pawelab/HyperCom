@@ -80,7 +80,8 @@ also written to outdir
 This function takes a SingleCellExperiment, or any SummarizedExperiment with genes as rows and cells as columns, and runs
 \code{HyperCom} on one assay and on the cell metadata (\code{colData}). The row names must be gene symbols and the column names cell names.
 Assays held on disk (DelayedArray, HDF5Array) are read for the genes of lrdb only. Every other argument is passed on to \code{HyperCom};
-a misspelled one stops with "unused argument". Needs the SummarizedExperiment package (installed with SingleCellExperiment).
+one that HyperCom does not have stops with "unused argument", but R completes a unique abbreviation (\code{thread=4} sets \code{threads}).
+Needs the SummarizedExperiment package (installed with SingleCellExperiment).
 }
 \examples{
 \dontshow{if (requireNamespace("SingleCellExperiment", quietly=TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}

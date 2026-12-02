@@ -119,11 +119,13 @@ test_that("cells of the counts missing from the metadata are left out, with a wa
   expect_false(anyNA(res$priority[["1"]]$p))
 })
 
-test_that("a missing count does not stop filter_counts", {
+test_that("a missing count does not stop filter_counts, and is treated as 0 with a warning", {
   counts <- fx$input$counts
   counts[which(rownames(counts) == "Thbs1"), 1] <- NA
 
-  expect_true("Thbs1" %in% colnames(filter_counts(counts, fx$input$lrdb, outfile=NULL)))
+  expect_warning(cc <- filter_counts(counts, fx$input$lrdb, outfile=NULL),
+                 "counts has 1 missing values (NA); they are treated as 0 (gene not expressed in that cell)", fixed=TRUE)
+  expect_true("Thbs1" %in% colnames(cc))
 })
 
 test_that("a date column can be kept, as strings", {

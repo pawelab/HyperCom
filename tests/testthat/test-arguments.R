@@ -30,6 +30,7 @@ test_that("HyperCom checks its arguments before any step runs, and weights that 
   expect_error(HyperCom(fx$input$lrdb, fx$input$counts, fx$input$metadata[0, ], sample="sample", outdir=file.path(dir, "run")),
                "no cell of counts is a row name of metadata")
   expect_error(run(weights="1"), "at least 0")
+  expect_error(run(weights=numeric(0)), "weights is empty: give at least one weight of at least 0, e.g. weights=1 or c(1, 0.5)", fixed=TRUE)
   expect_error(run(weights=c(0.3, 0.1 + 0.2)), "weights must differ")
   expect_error(run(infmat.method="qr"), "infmat.method must be one of")
   expect_error(run(r=2), "r must be one number")

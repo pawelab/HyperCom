@@ -211,3 +211,56 @@ test_that("without sample every cell is in one sample, and without metadata ever
   colnames(counts)[2] <- colnames(counts)[1]
   expect_error(quietly(HyperCom(lrdb, counts, outdir=NULL)), "distinct cell names")
 })
+
+test_that("a sample whose only expressing cell is not connected to the hypergraph runs, as that cell is left out", {
+  lrdb <- rbind(fx$input$lrdb, data.frame(interaction="XLIG_XREC", ligand="Xlig", r1="Xrec", r2=NA, r3=NA, r4=NA))
+  genes <- c(rownames(fx$input$counts), "Xlig", "Xrec")
+  counts <- rbind(fx$input$counts, Matrix::Matrix(0, 2, ncol(fx$input$counts), dimnames=list(c("Xlig", "Xrec"), NULL), sparse=TRUE))
+  counts <- cbind(counts, Matrix::Matrix(as.numeric(genes %in% c("Xlig", "Xrec")), ncol=1, dimnames=list(genes, "lone"), sparse=TRUE))
+  md <- fx$input$metadata
+  md$sample <- as.character(md$sample)
+  md["lone", ] <- list("lonely", "SHAM", "x", 0, 0)
+  run <- function(counts, md){
+    return(quietly(HyperCom(lrdb, counts, md, sample="sample", group="condition", threads=test_threads(2), outdir=NULL)))
+  }
+
+  expect_warning(res <- run(counts, md), "1 cells and 2 genes are not connected to the rest of the hypergraph")
+  expect_false("lone" %in% res$metadata$cell)
+  expect_identical(res$priority, run(fx$input$counts, md[rownames(md) != "lone", ])$priority)
+})
+
+test_that("a cell that expresses no gene may be named like a gene, and a metadata row named like a gene never labels it", {
+  empty <- Matrix::Matrix(0, nrow(fx$input$counts), 1, dimnames=list(rownames(fx$input$counts), "Thbs1"), sparse=TRUE)
+  counts <- cbind(fx$input$counts, empty)
+  well <- fx$input$metadata
+  well["Thbs1", ] <- well[nrow(well), ]
+  extra <- fx$input$metadata
+  extra["Sdc4", ] <- extra[nrow(extra), ]
+  reference <- run_hypercom(NULL, threads=test_threads(2))
+
+  expect_identical(run_hypercom(NULL, counts=counts, metadata=well, threads=test_threads(2)), reference)
+  expect_identical(run_hypercom(NULL, metadata=extra, threads=test_threads(2)), reference)
+  expect_identical(generate_hyperedges(filter_counts(counts, fx$input$lrdb, outfile=NULL), fx$output$lrs, outfile=NULL),
+                   generate_hyperedges(fx$output$counts, fx$output$lrs, outfile=NULL))
+})
+
+test_that("many gene names that look like Ensembl IDs warn, as those genes are left out", {
+  counts <- fx$input$counts
+  rownames(counts)[1:50] <- sprintf("ENSMUSG%011d", 1:50)
+
+  expect_warning(filter_counts(counts, fx$input$lrdb, outfile=NULL),
+                 paste0("50 of the first 1,000 gene names of counts look like Ensembl IDs (e.g. ENSMUSG00000000001): HyperCom matches genes ",
+                        "by symbol, so these genes are left out; give gene symbols"), fixed=TRUE)
+  rownames(counts)[50] <- "Gene50"
+  expect_no_warning(filter_counts(counts, fx$input$lrdb, outfile=NULL))
+})
+
+test_that("messages list the first 10 names and count them all", {
+  md <- fx$input$metadata
+  md$sample <- seq_len(nrow(md))
+
+  expect_identical(HyperCom:::name_list(1:3), "1, 2, 3")
+  expect_identical(HyperCom:::name_list(1:12), "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ... (12 in all)")
+  expect_error(run_hypercom(NULL, metadata=md), "remove the cells of: 1, 10, 100, 101, 102, 103, 104, 105, 106, 107, ... (160 in all)",
+               fixed=TRUE)
+})

@@ -99,10 +99,9 @@ with \code{prioritize=FALSE};
 \item lrs: the interactions whose genes are all in the hypergraph.
 }
 
-With outdir, the same results are written there: 0.counts.rds (the counts of the ligand and receptor genes), 1.lrs.csv,
-2.hyperedges.csv, 3.adj.rds, 4.infMat.rds, 5.metadata.csv and 6.priority/priority.\if{html}{\out{<weight>}}.csv (not with \code{prioritize=FALSE}).
-Read the .rds files after
-\code{library(HyperCom)}.
+With outdir, the same results are written there: 0.counts.rds (the counts of the expressed ligand and receptor genes, cells x
+genes), 1.lrs.csv, 2.hyperedges.csv, 3.adj.rds, 4.infMat.rds, 5.metadata.csv and \verb{6.priority/priority.<weight>.csv} (not with
+\code{prioritize=FALSE}). Read the .rds files after \code{library(HyperCom)}.
 }
 \description{
 \code{HyperCom} returns the ligand-receptor pairs ranked by priority and the objects to score cells with
@@ -116,10 +115,12 @@ and \code{prioritize_lr}. The results are returned and written to outdir, so the
 
 The input is checked first. Before the first file is written, the run stops when no interaction of lrdb has all its genes expressed
 (e.g. lrdb of another species); when a cell that expresses a ligand or receptor gene has a missing sample or group (or one named
-"gene"); when the scoring cannot fit in memory (see memory.gb; not with \code{prioritize=FALSE}); when cells share a name or are named
-like a gene; and when a sample has a single such cell. Cells of counts that are not row names of metadata are left out, with a
-warning, and so are cells and genes not connected to the rest of the hypergraph (see \code{generate_hyperedges}). Priority files already
-in outdir that the run does not write (other weights, or any with \code{prioritize=FALSE}) are kept, with a warning.
+"gene"); when the scoring cannot fit in memory (see memory.gb; not with \code{prioritize=FALSE}); when cells share a name, or cells that
+express a ligand or receptor gene are named like a gene; and when a sample has a single cell in the hypergraph. Cells of counts that
+are not row names of metadata are left out, with a warning, and so are cells and genes not connected to the rest of the hypergraph
+(see \code{generate_hyperedges}). Missing (NA) counts are treated as 0, with a warning. Gene names that look like Ensembl IDs match no
+gene of lrdb, so those genes are left out, with a warning when there are many. Priority files already in outdir that the run does
+not write (other weights, or any with \code{prioritize=FALSE}) are kept, with a warning.
 
 Time and memory grow with the square of the number of cells per sample (see the Memory section of \code{prioritize_lr}). If a run
 stops while pairs are scored, run the same call again: it repeats the earlier steps (seconds) and continues the scoring from the

@@ -6,8 +6,8 @@
 #'
 #' This function takes a filtered cell x gene counts matrix and table of ligand-receptor interactions to produce
 #' a table of hyperedges (a hyperedge links any number of nodes): one per ligand-receptor interaction (its genes) and one per gene
-#' (the gene and the cells that express it). Cells are nodes named by the row names of counts, so they must be unique and differ from
-#' the gene names (prefix barcodes with their sample when merging samples).
+#' (the gene and the cells that express it). Cells are nodes named by the row names of counts, so they must be unique, and the names
+#' of cells that express a gene must differ from the gene names (prefix barcodes with their sample when merging samples).
 #'
 #' Only the largest connected part of the hypergraph is kept. Cells and genes that no chain of shared hyperedges joins to it (e.g. the
 #' genes of an interaction that shares no gene with any other, and cells that express only those genes) would have no influence on
@@ -27,7 +27,7 @@
 #' @export
 generate_hyperedges <- function(counts, lrs, outfile="2.hyperedges.csv"){
   lrs <- clean_lrdb(lrs, "lrs", empty.ok=TRUE)
-  check_cell_names(rownames(counts), c(colnames(counts), lrdb_genes(lrs)))
+  check_cell_names(rownames(counts), c(colnames(counts), lrdb_genes(lrs)), expressing_cells(counts))
   edges <- hyperedge_table(counts, lrs)
 
   if(!is.null(outfile)){
@@ -38,31 +38,50 @@ generate_hyperedges <- function(counts, lrs, outfile="2.hyperedges.csv"){
 
 #' Check the cell names of counts
 #'
-#' `check_cell_names` stops when cells share a name, or a cell is named like a gene
+#' `check_cell_names` stops when cells share a name, or a cell that expresses a gene is named like a gene
 #'
-#' This function takes the cell names and the gene names of the hypergraph and stops, naming up to 10, on cell names used more than
-#' once and on cell names that are also gene names: cells and genes are both nodes named by their names, so either would merge nodes.
+#' This function takes the cell names, the gene names of the hypergraph and which cells express a gene and stops, naming up to 10, on
+#' cell names used more than once and on names of expressing cells that are also gene names: cells and genes are both nodes named by
+#' their names, so either would merge nodes. A cell that expresses no gene is never a node, so it may be named like a gene (e.g. a
+#' plate well named C3).
 #' @param cells A vector of strings of cell names
 #' @param genes A vector of strings of gene names
+#' @param expressed A logical vector of whether each cell expresses a gene (expressing_cells), or TRUE for every cell
 #' @returns NULL, invisibly
 #' @noRd
-check_cell_names <- function(cells, genes){
+check_cell_names <- function(cells, genes, expressed=TRUE){
   dup.cells <- unique(cells[duplicated(cells)])
   if(length(dup.cells) > 0){
-    stop("cell names used by several cells of counts (prefix them with their sample): ", paste(utils::head(dup.cells, 10), collapse=", "))
+    stop("cell names used by several cells of counts (prefix them with their sample): ", name_list(dup.cells))
   }
-  gene.cells <- unique(cells[cells %in% genes])
+  gene.cells <- unique(cells[expressed & cells %in% genes])
   if(length(gene.cells) > 0){
     stop("cell names of counts must differ from its gene names (cells and genes are both nodes of the hypergraph); cells named like a ",
-         "gene: ", paste(utils::head(gene.cells, 10), collapse=", "), ". Rename them, e.g. prefix the barcodes with their sample")
+         "gene: ", name_list(gene.cells), ". Rename them, e.g. prefix the barcodes with their sample")
   }
 
   return(invisible(NULL))
 }
 
+#' Find the cells that express a gene
+#'
+#' `expressing_cells` returns which cells of filtered counts express at least one of its genes, the cells that become nodes
+#'
+#' This function takes a cell x gene counts matrix and returns, for each cell, whether any of its counts is neither 0 nor missing, as
+#' hyperedge_table reads expression.
+#' @param counts A matrix with row names being cells and column names being genes, from filter_counts
+#' @returns A logical vector, one per cell
+#' @noRd
+expressing_cells <- function(counts){
+  return(Matrix::rowSums(counts != 0, na.rm=TRUE) > 0)
+}
+
 #' Make the hyperedges of counts and interactions
 #'
-#' `hyperedge_table` is generate_hyperedges on a clean lrs and checked cell names (check_cell_names), without writing a file
+#' `hyperedge_table` returns the hyperedges of generate_hyperedges, without writing a file
+#'
+#' This function takes a filtered cell x gene counts matrix with checked cell names (check_cell_names) and a clean lrs (clean_lrdb)
+#' and returns the table of generate_hyperedges.
 #' @inheritParams generate_hyperedges
 #' @returns A data frame with columns edge, node and weight, as generate_hyperedges
 #' @noRd

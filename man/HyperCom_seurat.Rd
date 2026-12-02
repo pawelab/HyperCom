@@ -81,8 +81,8 @@ also written to outdir
 }
 \details{
 This function takes a Seurat object (v5 or older assays) and runs \code{HyperCom} on one layer of one assay (raw counts by default)
-and on the cell metadata (\code{seurat[[]]}). Every other argument is passed on to \code{HyperCom}; a misspelled one stops with "unused
-argument". Needs the SeuratObject package.
+and on the cell metadata (\code{seurat[[]]}). Every other argument is passed on to \code{HyperCom}; one that HyperCom does not have stops
+with "unused argument", but R completes a unique abbreviation (\code{thread=4} sets \code{threads}). Needs the SeuratObject package.
 }
 \examples{
 \dontshow{if (requireNamespace("SeuratObject", quietly=TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}

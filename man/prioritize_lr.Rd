@@ -61,7 +61,7 @@ stopped when the same call is run again (see Stopped runs); TRUE by default, ign
 \item{verbose}{A boolean of whether to report progress as messages: the memory needed, the pairs scored about every 5 s with the
 time left, and the top pair of each weight}
 
-\item{outdir}{A string naming the output directory for the files priority.\if{html}{\out{<weight>}}.csv (and the cache), or NULL to write no files}
+\item{outdir}{A string naming the output directory for the files \verb{priority.<weight>.csv} (and the cache), or NULL to write no files}
 }
 \value{
 A list of data frames named by weight (e.g. "1"), each with the interactions of lrs ordered by decreasing priority: the
@@ -106,14 +106,14 @@ p.adj and order are exact. exact.priority=TRUE gives exact values.
 \section{Memory}{
 
 Memory grows with the number of pairs of cells in the same sample: the sum over samples of the squared number of cells (one
-sample of 30,000 cells: 9e8 pairs). Exact scoring needs about 17.6 bytes per pair (16 bytes plus 10\%), plus about 1.1 GB for the
+sample of 30,000 cells: 9e8 pairs). Exact scoring needs about 17.6 bytes per pair (16 bytes plus 10\%), plus 1.07 GB (1 GiB) for the
 rest of the run: about 17 GB for one sample of 30,000 cells. When that is more than memory.gb, the pairs are scored in memory
-mode, which needs about 5.5 bytes per pair (plus the same 1.1 GB) and gives priorities within ~1e-11 of exact scoring; memory
+mode, which needs about 5.5 bytes per pair (plus the same 1.07 GB) and gives priorities within ~1e-11 of exact scoring; memory
 mode needs an influence matrix made with the default method "woodbury". When neither fits, the run stops at the start, giving
 the estimate. Splitting the cells into more samples saves memory but changes which cells are compared, and so the results.
 
-The estimate is an upper bound with a floor of about 1.1 GB (1 GiB for the rest of the run): small runs report about 1.08 GB
-while using less, and memory.gb below that always stops.
+The estimate is an upper bound and never below 1.07 GB (1 GiB for the rest of the run): small runs report about 1.08 GB
+while using less, and a memory.gb below about 1.07 always stops.
 }
 
 \section{Stopped runs}{
@@ -122,12 +122,13 @@ With outdir set and resume=TRUE, the pairs scored so far are kept in \verb{<outd
 job, crash, Esc), run the same call again: it continues where it stopped, losing at most the last batch of pairs. The results
 are those of a run that never stopped on the same type of computer (another type of CPU can change the last digits, about
 1e-13). Without seed, the run keeps the background pairs drawn before it stopped. weights and threads may differ between the
-calls. The cache folder is removed once the priority files are written.
+calls. The cache folder is removed once the priority files are written. Until then, priority files that outdir holds from an
+earlier run are not this run's: those of its weights are replaced when it finishes.
 
 A cache is not used when the run differs in its data (adj, infMat, or the cells' sample or group in metadata; through HyperCom
 this means counts, lrdb, metadata, r or infmat.method), in its kind of scoring (exact or memory mode, which follows memory.gb and
 the computer's memory) or in its version of HyperCom, or when the cache is damaged. It is then moved to \verb{<outdir>/cache.old},
-with a warning that says why: rename it back to continue the run it belongs to. If the cache cannot be written (e.g. a full
+with a warning that names what differs: rename it back to continue the run it belongs to. If the cache cannot be written (e.g. a full
 disk), scoring goes on without it, with a warning.
 }
 

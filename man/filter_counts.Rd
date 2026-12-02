@@ -26,7 +26,8 @@ sparse if counts is sparse
 }
 \details{
 This function takes a gene x cell counts matrix and filters it to
-just ligand and receptor genes with greater than 0 expression. Missing (NA) counts are ignored.
+just ligand and receptor genes with greater than 0 expression. Missing (NA) counts of these genes are treated as 0, with a warning
+that counts them.
 A gene name used by several rows keeps its first row, with a warning. Raw and normalized counts give the same results (HyperCom uses
 whether each gene is above 0 in each cell); counts with negative values (scaled data), with genes as column
 names or without gene names as row names stop, and so does a data frame with columns that are not numbers.

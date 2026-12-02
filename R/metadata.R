@@ -7,7 +7,8 @@
 #' This function takes an influence matrix and a cell metadata table and returns a table of the node name (cell), sample and group of
 #' every node. Without sample, every cell is in one sample, "all"; without group, every cell is in one group, "none". Nodes of the influence matrix that are not cells of the metadata
 #' are genes: their sample, group and kept text and factor columns are "gene", and their kept numeric and logical columns NA (those
-#' columns keep their type). Kept columns named cell, sample or group are renamed with make.unique (e.g. sample.1); kept dates and
+#' columns keep their type), so a row of metadata named like a gene would mark that gene as a cell (`HyperCom` reads only the rows of the cells in its hypergraph).
+#' Kept columns named cell, sample or group are renamed with make.unique (e.g. sample.1); kept dates and
 #' other classed columns other than factors become text. Cells are compared only within their sample, so every sample needs at
 #' least 2 cells in the hypergraph (cells that express a ligand or receptor gene); their sample and group must not be missing or
 #' "gene".
@@ -44,23 +45,27 @@ generate_metadata <- function(infMat, metadata, sample=NULL, group=NULL, keep=NU
 
 #' Make the node metadata of an influence matrix
 #'
-#' `metadata_table` is generate_metadata on checked columns (check_columns), without writing a file
+#' `metadata_table` returns the node metadata of generate_metadata, without writing a file
 #'
-#' This function takes the arguments of generate_metadata, whose columns are checked, and whether to check the labels of the cells in
-#' the graph: HyperCom has checked them already, on the cells that express a ligand or receptor gene (a superset of those in the
-#' graph). The sample sizes are always checked, as cells left out of the hypergraph can leave a sample with fewer than 2.
+#' This function takes the arguments of generate_metadata, whose columns are checked (check_columns), whether to check the labels of
+#' the cells in the graph and the cell nodes of the graph when the caller knows them. HyperCom has checked the labels already, on the
+#' cells that express a ligand or receptor gene (a superset of those in the graph), and gives the cell nodes, so that a row of
+#' metadata named like a gene node (a cell that is not a node, or not a cell of counts) never labels that gene. Without them, every
+#' node that is a row name of metadata is a cell. The sample sizes are always checked, as cells left out of the hypergraph can leave a
+#' sample with fewer than 2.
 #' @inheritParams generate_metadata
 #' @param check.labels A boolean of whether to check the sample and group labels of the cells in the graph (check_labels)
+#' @param graph.cells A vector of strings of the cell nodes of infMat, or NULL for the nodes that are row names of metadata
 #' @returns A data frame with columns cell, sample, group and the kept columns, as generate_metadata
 #' @noRd
-metadata_table <- function(infMat, metadata, sample=NULL, group=NULL, keep=NULL, check.labels=TRUE){
+metadata_table <- function(infMat, metadata, sample=NULL, group=NULL, keep=NULL, check.labels=TRUE, graph.cells=NULL){
   index <- data.frame(cell=row.names(infMat), check.names=FALSE)
   cells <- rownames(metadata)
 
   sample.vals <- label_values(metadata, sample, "all")
   group.vals <- label_values(metadata, group, "none")
 
-  in.graph <- cells %in% index$cell
+  in.graph <- cells %in% (if(is.null(graph.cells)) index$cell else graph.cells)
   if(!any(in.graph)){
     stop("no node of infMat is a row name of metadata: the row names of metadata must be the cell names of the counts")
   }
@@ -87,7 +92,7 @@ metadata_table <- function(infMat, metadata, sample=NULL, group=NULL, keep=NULL,
   }
 
   clean.df <- dplyr::left_join(index, clean.df, by=dplyr::join_by(cell))
-  genes <- !(clean.df$cell %in% cells)
+  genes <- !(clean.df$cell %in% cells[in.graph])
   for(col in colnames(clean.df)[-1]){
     if(is.factor(clean.df[[col]]) || is.character(clean.df[[col]])){
       clean.df[genes, col] <- "gene"
@@ -112,7 +117,7 @@ check_sample_sizes <- function(sample.vals){
   sizes <- table(sample.vals)
   if(any(sizes < 2)){
     stop("every sample needs at least 2 cells in the graph (cells that express a ligand or receptor gene), as cells are compared only ",
-         "within their sample; remove the cells of: ", paste(names(sizes)[sizes < 2], collapse=", "))
+         "within their sample; remove the cells of: ", name_list(names(sizes)[sizes < 2]))
   }
 
   return(invisible(NULL))
@@ -148,8 +153,8 @@ check_labels <- function(sample.vals, group.vals){
   missing.sample <- sum(is.na(sample.vals))
   missing.group <- sum(is.na(group.vals))
   if(missing.sample > 0 || missing.group > 0){
-    stop("sample and group must not be missing for cells in the graph: ", missing.sample, " cells miss a sample and ", missing.group,
-         " a group")
+    stop("sample and group must not be missing (NA) for cells that express a ligand or receptor gene: ", missing.sample, " cells miss a ",
+         "sample and ", missing.group, " a group; fill them in, or leave these cells out of counts and metadata")
   }
   if(any(sample.vals == "gene") || any(group.vals == "gene")){
     stop("\"gene\" labels gene nodes and cannot name a sample or group")
@@ -214,8 +219,7 @@ check_columns <- function(metadata, sample=NULL, group=NULL, keep=NULL){
   }
   absent <- setdiff(c(sample, group, keep[is.character(keep)]), colnames(metadata))
   if(length(absent) > 0){
-    stop("not columns of metadata: ", paste(absent, collapse=", "), " (its columns: ", paste(utils::head(colnames(metadata), 20), collapse=", "),
-         ")")
+    stop("not columns of metadata: ", name_list(absent), " (its columns: ", name_list(colnames(metadata)), ")")
   }
 
   return(invisible(NULL))

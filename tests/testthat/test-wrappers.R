@@ -36,6 +36,7 @@ test_that("HyperCom_seurat stops on another object, an unknown assay, a layer it
   ensembl <- suppressWarnings(SeuratObject::CreateSeuratObject(counts=counts))
 
   expect_error(HyperCom_seurat(fx$input$counts, fx$input$lrdb), "seurat must be a Seurat object")
+  expect_error(HyperCom(fx$input$lrdb, seurat, outdir=NULL), "counts is a Seurat object: use HyperCom_seurat(", fixed=TRUE)
   expect_error(HyperCom_seurat(seurat, fx$input$lrdb, assay="SCT"), "no assay \"SCT\" in seurat; available: RNA", fixed=TRUE)
   expect_error(HyperCom_seurat(scaled, fx$input$lrdb, layer="data", outdir=NULL), "no layer \"data\"", fixed=TRUE)
   expect_error(HyperCom_seurat(ensembl, fx$input$lrdb, outdir=NULL), "not Ensembl IDs")
@@ -65,6 +66,12 @@ test_that("get_sce_assay reads delayed assays for the lrdb genes and stops on ba
   expect_error(HyperCom:::get_sce_assay(sce, fx$input$lrdb, assay="logcounts"), "no assay \"logcounts\"")
   expect_error(HyperCom:::get_sce_assay(unname(sce), fx$input$lrdb), "no cell names")
   expect_error(HyperCom:::get_sce_assay(counts, fx$input$lrdb), "must be a SingleCellExperiment")
+  expect_error(HyperCom(fx$input$lrdb, sce, outdir=NULL), "counts is a SingleCellExperiment (or SummarizedExperiment) object: use HyperCom_sce(",
+               fixed=TRUE)
+  if(requireNamespace("SeuratObject", quietly=TRUE)){
+    seurat <- suppressWarnings(SeuratObject::CreateSeuratObject(counts=counts))
+    expect_error(HyperCom_sce(seurat, fx$input$lrdb), "for a Seurat object use HyperCom_seurat()", fixed=TRUE)
+  }
   ensembl <- sce
   rownames(ensembl) <- paste0("ENSMUSG", seq_len(nrow(ensembl)))
   expect_error(HyperCom:::get_sce_assay(ensembl, fx$input$lrdb), "must be gene symbols")
