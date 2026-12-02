@@ -66,6 +66,9 @@ test_that("the kernel is exact when it fits (also in the computer's memory), mem
   expect_error(HyperCom:::choose_kernel(fx$output$infMat, metadata, memory_for(metadata), method.arg="infmat.method"),
                "made by infmat.method=\"woodbury\"", fixed=TRUE)
   expect_error(HyperCom:::kernel_type(HyperCom:::kernel_memory(1e9), 1), "or split the cells into more samples")
+  need <- c(exact=5e9, memory=1.2346e9)
+  expect_error(HyperCom:::kernel_type(need, 1.2344), "needs about 5 GB of memory (1.235 GB in memory mode) but 1.234 GB is available",
+               fixed=TRUE)
 })
 
 test_that("memory mode scores samples of any size, also not multiples of 8 and of 2 cells, within rounding of exact", {

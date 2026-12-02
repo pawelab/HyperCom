@@ -161,6 +161,7 @@ kernel_memory <- function(K){
 #' mode reads the factors) and returns the kernel type, or stops with the estimates and what to do. When the matrix is not factored,
 #' the message says how to get one: in HyperCom by its infmat.method argument, else by generate_infMat's method. When the smallest
 #' estimate is under twice the fixed 1 GiB base, more samples would barely help, so the message says so instead of suggesting them.
+#' The numbers get more digits (up to 8) while the smallest estimate and the budget would print alike.
 #' @param need A named numeric vector of bytes from kernel_memory
 #' @param memory.gb A number of gigabytes, Inf for no limit, or NULL for the computer's memory
 #' @param factored A boolean of whether the influence matrix is a hypercom_influence
@@ -179,7 +180,7 @@ kernel_type <- function(need, memory.gb=NULL, factored=TRUE, method.arg=NULL){
 
   least <- if(factored) need[["memory"]] else need[["exact"]]
   digits <- 3
-  while(digits < 8 && format_gb(need[["exact"]], digits) == format_gb(budget, digits)){
+  while(digits < 8 && format_gb(least, digits) == format_gb(budget, digits)){
     digits <- digits + 1
   }
   stop("scoring needs about ", format_gb(need[["exact"]], digits), " of memory", if(factored) paste0(" (", format_gb(need[["memory"]], digits),
