@@ -108,7 +108,7 @@ influence_matrix <- function(adj, r=0.5, method=NULL, hyperedges=NULL, threads=N
       if(graph){
         adj <- adjacency_sparse(adj)
       }
-      infMat <- solve_influence_chol_cpp(adj, rs, r, arg)
+      infMat <- solve_influence_chol_cpp(adj, rs, r, arg, core=TRUE, threads=get_threads(threads))
     }
   }
   if(is.matrix(infMat) && !is.null(rownames(adj))){

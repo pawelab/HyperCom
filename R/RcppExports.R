@@ -9,8 +9,8 @@ solve_influence_cpp <- function(adj, rs, r) {
     .Call(`_HyperCom_solve_influence_cpp`, adj, rs, r)
 }
 
-solve_influence_chol_cpp <- function(adj, rs, r, arg = "method") {
-    .Call(`_HyperCom_solve_influence_chol_cpp`, adj, rs, r, arg)
+solve_influence_chol_cpp <- function(adj, rs, r, arg = "method", core = FALSE, threads = 1L) {
+    .Call(`_HyperCom_solve_influence_chol_cpp`, adj, rs, r, arg, core, threads)
 }
 
 influence_factors_cpp <- function(hp, hi, hx, n, rs, r, threads, arg = "method") {

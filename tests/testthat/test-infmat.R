@@ -87,7 +87,7 @@ test_that("methods chol and woodbury stop on input they cannot invert", {
   expect_error(generate_infMat(adj, outfile=NULL, method="qr"), "method must be one of \"woodbury\", \"lu\" or \"chol\"")
 })
 
-test_that("method woodbury takes the nodes of adj in any order and falls back to chol when hyperedges are at least as many as nodes", {
+test_that("method woodbury takes the nodes of adj in any order and falls back to chol's matrix (the core's inverse) when hyperedges are at least as many as nodes", {
   adj <- fx$output$adj
   hyperedges <- fx$output$hyperedges
   o <- rev(seq_len(nrow(adj)))
@@ -99,8 +99,10 @@ test_that("method woodbury takes the nodes of adj in any order and falls back to
   expect_lt(ncol(HyperCom:::incidence_matrix(hyperedges, adj)), nrow(adj))
   expect_lt(max_rel(generate_infMat(dense, outfile=NULL, method="woodbury", hyperedges=hyperedges, threads=test_threads(2)),
                     generate_infMat(dense, outfile=NULL)), 1e-13)
-  expect_identical(generate_infMat(adj.few, outfile=NULL, method="woodbury", hyperedges=few),
-                   generate_infMat(adj.few, outfile=NULL, method="chol"))
+  fallback <- generate_infMat(adj.few, outfile=NULL, method="woodbury", hyperedges=few, threads=1)
+  expect_true(is.matrix(fallback))
+  expect_lt(max_rel(fallback, generate_infMat(adj.few, outfile=NULL, method="chol")), 1e-13)
+  expect_identical(generate_infMat(adj.few, outfile=NULL, method="woodbury", hyperedges=few, threads=test_threads(2)), fallback)
 })
 
 test_that("method woodbury rejects hyperedges with the same nodes and row sums but other neighbours", {

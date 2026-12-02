@@ -10,19 +10,20 @@
 // step. With D = diag(rowSums(A)) and s = D^-1/2, M = I - W is similar to the symmetric positive definite
 // S = I - (1 - r) diag(s) A diag(s) (eigenvalues in [r, 2 - r]), so F = r D^-1/2 S^-1 D^1/2. S is written into one n x n
 // matrix, inverted in place by LAPACK dpotrf + dpotri (upper triangle), mirrored and scaled: one n x n matrix, about 3/8 of
-// the flops of lu. Not bit-identical to lu (~1e-15 relative).
+// the flops of lu. Not bit-identical to lu (~1e-15 relative). Inside woodbury (small data, at least as many hyperedges as nodes;
+// core=true) S is inverted by the shared core instead (core/chol.h, no LAPACK), so that matrix is the Python package's to the bit.
 //
 // woodbury (influence_factors_cpp, then influence_block_cpp / influence_blocks_cpp, influence_lambda_cpp in memory mode): the factors
 // H, Delta, Z of F = r Delta^-1 D + r (1 - r) Y Z, F never stored; any block made from them on demand. The shared core
-// (core/influence.h, from hypercom-core) does all of it but the inverse of the e x e hyperedge matrix, which R's LAPACK does here
-// (dpotrf, dpocon, dpotri). Cost O(e^3 + n nnz(H)) for the factors instead of O(n^3). Not bit-identical to lu (~1e-15 relative); the
-// BLAS's own thread count can change the last bits of the e x e inverse, as it does for lu and chol.
+// (core/influence.h and core/chol.h, from hypercom-core) does all of it, the inverse of the e x e hyperedge matrix included (no
+// LAPACK), so the factors are the same to the bit on every computer and BLAS, at any thread count, and as the Python package's. Cost
+// O(e^3 + n nnz(H)) for the factors instead of O(n^3). Not bit-identical to lu (~1e-15 relative).
 //
 // The grid kernels read the within-sample blocks of F (core/grid_common.h): influence_blocks_cpp makes them from the factors,
 // dense_blocks_cpp copies them from a dense F.
 //
-// chol and woodbury stop as solve() does when the system is computationally singular (LAPACK dpocon, reciprocal condition number
-// below the machine epsilon, or NaN), e.g. for r near 0.
+// chol and woodbury stop as solve() does when the system is computationally singular (reciprocal condition number below the machine
+// epsilon, or NaN; chol: LAPACK's dpocon estimate, woodbury: the exact one of core/chol.h), e.g. for r near 0.
 //
 // No contraction of a * b + c into one fused multiply-add: an FMA rounds once instead of twice, so F would differ in the last bits
 // between CPUs that have one (arm64) and those whose default build does not use it (x86-64). Clang honours the standard pragma;
@@ -43,6 +44,7 @@
 #include <string>
 #include <vector>
 #include "core/influence.h"
+#include "core/chol.h"
 #include "r_alloc.h"
 #include "r_core.h"
 
@@ -160,7 +162,8 @@ Rcpp::NumericMatrix solve_influence_cpp(SEXP adj, Rcpp::NumericVector rs, double
 
 // arg: the name of the method argument in messages ("method", or "infmat.method" through HyperCom)
 // [[Rcpp::export(rng = false)]]
-Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, double r, std::string arg = "method"){
+Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, double r, std::string arg = "method", bool core = false,
+                                             int threads = 1){
   const bool sym = Rf_inherits(adj, "dsCMatrix");
   int n = adjacency_order(adj);
   if(rs.size() != n) Rcpp::stop("influence matrix: one row sum per row");
@@ -186,19 +189,30 @@ Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, d
     m[j + j * N] = m[j + j * N] + 1.0;
   }
 
-  const char uplo = 'U', one = '1';
-  int info = 0;
-  std::vector<double> work(3 * N);
-  std::vector<int> iwork(N);
-  const double anorm = F77_CALL(dlansy)(&one, &uplo, &n, m, &n, work.data() FCONE FCONE);
-  F77_CALL(dpotrf)(&uplo, &n, m, &n, &info FCONE);
-  if(info < 0) Rcpp::stop("argument %d of Lapack routine %s had invalid value", -info, "dpotrf");
-  if(info > 0) Rcpp::stop("the leading minor of order %d is not positive: the system is not positive definite; use %s=\"lu\"", info, arg);
-  double rcond = 0;
-  F77_CALL(dpocon)(&uplo, &n, m, &n, &anorm, &rcond, work.data(), iwork.data(), &info FCONE);
-  check_rcond(rcond);
-  F77_CALL(dpotri)(&uplo, &n, m, &n, &info FCONE);
-  if(info != 0) Rcpp::stop("Lapack routine %s failed with info %d", "dpotri", info);
+  if(core){
+    for(size_t j = 0; j < N; ++j){
+      for(size_t i = 0; i < j; ++i) m[j + i * N] = m[i + j * N];
+    }
+    const hc::SpdInverse inv = r_call([&]{ return hc::spd_inverse(m, N, threads, r_interrupted); });
+    if(!inv.positive_definite){
+      Rcpp::stop("the leading minor of order %d is not positive: the system is not positive definite; use %s=\"lu\"", (int) inv.column, arg);
+    }
+    check_rcond(inv.rcond);
+  } else {
+    const char uplo = 'U', one = '1';
+    int info = 0;
+    std::vector<double> work(3 * N);
+    std::vector<int> iwork(N);
+    const double anorm = F77_CALL(dlansy)(&one, &uplo, &n, m, &n, work.data() FCONE FCONE);
+    F77_CALL(dpotrf)(&uplo, &n, m, &n, &info FCONE);
+    if(info < 0) Rcpp::stop("argument %d of Lapack routine %s had invalid value", -info, "dpotrf");
+    if(info > 0) Rcpp::stop("the leading minor of order %d is not positive: the system is not positive definite; use %s=\"lu\"", info, arg);
+    double rcond = 0;
+    F77_CALL(dpocon)(&uplo, &n, m, &n, &anorm, &rcond, work.data(), iwork.data(), &info FCONE);
+    check_rcond(rcond);
+    F77_CALL(dpotri)(&uplo, &n, m, &n, &info FCONE);
+    if(info != 0) Rcpp::stop("Lapack routine %s failed with info %d", "dpotri", info);
+  }
 
   upper_tiles(N, true, [&](size_t i, size_t j){
     const double u = m[i + j * N];
@@ -238,7 +252,7 @@ Rcpp::List influence_factors_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi,
   const std::vector<double> delta = r_call([&]{ return hc::woodbury_delta(h, REAL(rs), rs.size(), r); });
   const std::vector<double> ny = hc::scaled_incidence(h, delta.data());
 
-  // C = I - (1 - r) H' Y, lower triangle by column, then C^-1 in place (dpotrf + dpotri) and mirrored
+  // C = I - (1 - r) H' Y, lower triangle by column, then C^-1 in place (core/chol.h)
   std::vector<double> C;
   try{
     C.assign(E * E, 0.0);
@@ -248,19 +262,11 @@ Rcpp::List influence_factors_cpp(Rcpp::IntegerVector hp, Rcpp::IntegerVector hi,
   }
   double *cm = C.data();
   r_call([&]{ hc::woodbury_c(h, INTEGER(hp), INTEGER(hi), REAL(hx), delta.data(), r, threads, cm, r_interrupted); });
-  const char uplo = 'L', one = '1';
-  int ne = (int) E, info = 0;
-  std::vector<double> work(3 * E);
-  std::vector<int> iwork(E);
-  const double anorm = F77_CALL(dlansy)(&one, &uplo, &ne, cm, &ne, work.data() FCONE FCONE);
-  F77_CALL(dpotrf)(&uplo, &ne, cm, &ne, &info FCONE);
-  if(info != 0) Rcpp::stop("%s=\"woodbury\": the hyperedge matrix is not positive definite (Lapack dpotrf info %d); use %s=\"lu\"", arg, info, arg);
-  double rcond = 0;
-  F77_CALL(dpocon)(&uplo, &ne, cm, &ne, &anorm, &rcond, work.data(), iwork.data(), &info FCONE);
-  check_rcond(rcond);
-  F77_CALL(dpotri)(&uplo, &ne, cm, &ne, &info FCONE);
-  if(info != 0) Rcpp::stop("Lapack routine %s failed with info %d", "dpotri", info);
-  hc::mirror_lower(cm, E);
+  const hc::SpdInverse inv = r_call([&]{ return hc::spd_inverse(cm, E, threads, r_interrupted); });
+  if(!inv.positive_definite){
+    Rcpp::stop("%s=\"woodbury\": the hyperedge matrix is not positive definite (at column %d); use %s=\"lu\"", arg, (int) inv.column, arg);
+  }
+  check_rcond(inv.rcond);
 
   // Z = C^-1 Y' D, column j summed over the node's hyperedges in ascending order
   Rcpp::NumericMatrix Z = alloc_numeric_matrix(E, n);

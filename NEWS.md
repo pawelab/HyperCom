@@ -1,8 +1,15 @@
 # HyperCom (development version)
 
 * **The C++ kernels now come from a shared core** (`src/core/`, from `pawelab/hypercom-core`), the same source as the Python port
-  `hypercom`, so R and Python give the same scores bit for bit. Results are identical to 0.3.2; no change in the R functions or
-  their arguments. Nothing GPU-related was added: the package still builds with only a C++ compiler.
+  `hypercom`, so R and Python give the same scores bit for bit. Results are identical to 0.3.2 except the last bits of the woodbury
+  influence matrix (next point); no change in the R functions or their arguments. Nothing GPU-related was added: the package still
+  builds with only a C++ compiler.
+* **The woodbury influence matrix (the default) no longer depends on the computer.** The inverse of its hyperedge matrix (and of the
+  dense matrix woodbury makes on small data) is the shared core's, not LAPACK's: the same bits on every computer, BLAS and thread
+  count, and as the Python package's. It is faster (1,650 hyperedges, 16 threads: 0.07 s vs 0.36 s with R's LAPACK). It differs from
+  0.3.2's in the last bits (about 1e-14), which can swap the ranks of nearly tied entries: on the bundled data 2.8 % of woodbury cell
+  scores move (by up to 1e-3 relative); priorities, p-values and the order of the pairs are unchanged there. `"lu"` (the original
+  code's result) and `"chol"` still use R's LAPACK.
 * **Memory mode is ~20% faster** (`memory.gb` below what exact scoring needs): real 20,000-cell Xenium data 945 → 720 s on a
   16-thread desktop; exact scoring ~7% faster. Less work, not tuning to one computer: each tile of the stored matrix is read once
   for both cells of a pair when screening, the threads share out smaller pieces of each grid, and each memory-mode pass looks up

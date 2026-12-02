@@ -36,15 +36,17 @@ BEGIN_RCPP
 END_RCPP
 }
 // solve_influence_chol_cpp
-Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, double r, std::string arg);
-RcppExport SEXP _HyperCom_solve_influence_chol_cpp(SEXP adjSEXP, SEXP rsSEXP, SEXP rSEXP, SEXP argSEXP) {
+Rcpp::NumericMatrix solve_influence_chol_cpp(SEXP adj, Rcpp::NumericVector rs, double r, std::string arg, bool core, int threads);
+RcppExport SEXP _HyperCom_solve_influence_chol_cpp(SEXP adjSEXP, SEXP rsSEXP, SEXP rSEXP, SEXP argSEXP, SEXP coreSEXP, SEXP threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< SEXP >::type adj(adjSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type rs(rsSEXP);
     Rcpp::traits::input_parameter< double >::type r(rSEXP);
     Rcpp::traits::input_parameter< std::string >::type arg(argSEXP);
-    rcpp_result_gen = Rcpp::wrap(solve_influence_chol_cpp(adj, rs, r, arg));
+    Rcpp::traits::input_parameter< bool >::type core(coreSEXP);
+    Rcpp::traits::input_parameter< int >::type threads(threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(solve_influence_chol_cpp(adj, rs, r, arg, core, threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -245,7 +247,7 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_HyperCom_adjacency_cpp", (DL_FUNC) &_HyperCom_adjacency_cpp, 4},
     {"_HyperCom_solve_influence_cpp", (DL_FUNC) &_HyperCom_solve_influence_cpp, 3},
-    {"_HyperCom_solve_influence_chol_cpp", (DL_FUNC) &_HyperCom_solve_influence_chol_cpp, 4},
+    {"_HyperCom_solve_influence_chol_cpp", (DL_FUNC) &_HyperCom_solve_influence_chol_cpp, 6},
     {"_HyperCom_influence_factors_cpp", (DL_FUNC) &_HyperCom_influence_factors_cpp, 8},
     {"_HyperCom_influence_block_cpp", (DL_FUNC) &_HyperCom_influence_block_cpp, 11},
     {"_HyperCom_influence_blocks_cpp", (DL_FUNC) &_HyperCom_influence_blocks_cpp, 11},

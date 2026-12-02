@@ -165,10 +165,10 @@ cache_fingerprint <- function(adj, infMat, metadata, kernel="exact"){
 #' `same_fingerprint` returns whether cached priority terms fit the current inputs
 #'
 #' This function takes a fingerprint read from the cache (NULL if missing or damaged) and the current one and compares everything but
-#' the token exactly, except the entries of a factored influence matrix (method "woodbury"), which are compared within 1e-10: the BLAS
-#' (another cluster node, another thread count) can change the last bits of its hyperedge inverse, and no other method makes that
-#' class, while other data move the entries far more. A dense influence matrix ("lu" or "chol", which differ by about 1e-15) must
-#' match exactly.
+#' the token exactly, except the entries of a factored influence matrix (method "woodbury"), which are compared within 1e-10: its
+#' hyperedge inverse is the same on every computer since the shared core makes it, but HyperCom 0.3.2 and earlier used the BLAS's
+#' LAPACK, whose last bits differ (a cache of theirs can still resume), and no other method makes that class, while other data move
+#' the entries far more. A dense influence matrix ("lu" or "chol", which differ by about 1e-15) must match exactly.
 #' @param old A list from cache_fingerprint with a token, or NULL
 #' @param new A list from cache_fingerprint
 #' @returns A boolean
