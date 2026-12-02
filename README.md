@@ -15,6 +15,10 @@ Paper: [HyperCom: a hypergraph-based method to infer cell-resolved cell-cell com
 
 ## Install
 
+> **Using Python?** Install [hypercom for Python](https://github.com/pawelab/HyperCom-py) instead: the same method and results, for
+> AnnData / scanpy, with optional **NVIDIA GPU acceleration: scoring about 10× faster** than on 16 CPU threads (11-17× on 20,000
+> cells).
+
 ```r
 install.packages("HyperCom", repos = c("https://pawelab.r-universe.dev", "https://cloud.r-project.org"))
 ```

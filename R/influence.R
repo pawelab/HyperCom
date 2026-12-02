@@ -18,6 +18,10 @@
 #'   matrices at once.
 #' - "chol" makes the dense matrix faster, with one node x node matrix.
 #'
+#' "woodbury" gives the same bits on every computer, except where R's compiler is GCC targeting FMA (arm64 Linux, or x86-64 with
+#' `-march=native` or similar in `~/.R/Makevars`): GCC fuses multiply-adds there, so the matrix differs in the last bits (about
+#' 1e-16 relative), which can swap the ranks of nearly tied entries.
+#'
 #' A hypercom_influence works like a matrix: dim, dimnames, `infMat[i, j]` and as.matrix (the whole matrix; see
 #' `hypercom_influence`). All methods stop when r is not in (0, 1) or the matrix cannot be inverted.
 #' @param adj An adjacency from generate_adjacency_matrix, or a named adjacency matrix

@@ -53,6 +53,10 @@ matrices at once.
 \item "chol" makes the dense matrix faster, with one node x node matrix.
 }
 
+"woodbury" gives the same bits on every computer, except where R's compiler is GCC targeting FMA (arm64 Linux, or x86-64 with
+\code{-march=native} or similar in \verb{~/.R/Makevars}): GCC fuses multiply-adds there, so the matrix differs in the last bits (about
+1e-16 relative), which can swap the ranks of nearly tied entries.
+
 A hypercom_influence works like a matrix: dim, dimnames, \code{infMat[i, j]} and as.matrix (the whole matrix; see
 \code{hypercom_influence}). All methods stop when r is not in (0, 1) or the matrix cannot be inverted.
 }

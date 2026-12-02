@@ -9,7 +9,8 @@
   count, and as the Python package's. It is faster (1,650 hyperedges, 16 threads: 0.07 s vs 0.36 s with R's LAPACK). It differs from
   0.3.2's in the last bits (about 1e-14), which can swap the ranks of nearly tied entries: on the bundled data 2.8 % of woodbury cell
   scores move (by up to 1e-3 relative); priorities, p-values and the order of the pairs are unchanged there. `"lu"` (the original
-  code's result) and `"chol"` still use R's LAPACK.
+  code's result) and `"chol"` still use R's LAPACK. One exception: GCC fuses multiply-adds where it targets FMA (arm64 Linux, or
+  x86-64 with `-march=native` or similar in `~/.R/Makevars`), so there the matrix differs in the last bits, as above.
 * **Memory mode is ~20% faster** (`memory.gb` below what exact scoring needs): real 20,000-cell Xenium data 945 → 720 s on a
   16-thread desktop; exact scoring ~7% faster. Less work, not tuning to one computer: each tile of the stored matrix is read once
   for both cells of a pair when screening, the threads share out smaller pieces of each grid, and each memory-mode pass looks up
