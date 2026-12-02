@@ -1,4 +1,4 @@
-# HyperCom (development version)
+# HyperCom 0.3.3
 
 * **The C++ kernels now come from a shared core** (`src/core/`, from `pawelab/hypercom-core`), the same source as the Python port
   `hypercom`, so R and Python give the same scores bit for bit. Results are identical to 0.3.2 except the last bits of the woodbury
