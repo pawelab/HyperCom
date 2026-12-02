@@ -29,7 +29,8 @@
 * Clearer messages: errors that suggest another influence method name the argument of the function called (`infmat.method` in
   `HyperCom()`, `method` in `generate_infMat()`); a misspelled method says which values are allowed; the progress message says
   "chol" when "woodbury" makes the full matrix (data with no more cells than interactions); `score_hypercom()` stops on a
-  missing ligand or receptor gene (`NA`) with a message.
+  missing ligand or receptor gene (`NA`) with a message. When scoring does not fit in `memory.gb`, the numbers in the message get
+  more digits until the smallest estimate (memory mode's, when the matrix is factored) and the budget no longer print alike.
 * HyperCom's compiled code no longer creates `.Random.seed` in a session that had none.
 
 # HyperCom 0.3.2
